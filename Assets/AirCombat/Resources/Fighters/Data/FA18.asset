@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: FA18
+  m_EditorClassIdentifier: 
+  Id: FA18
+  DisplayName: F/A-18
+  ModelPrefab: {fileID: 226463963125187082, guid: 43b3dc428a56eaf4cacd9b355c04fa63, type: 3}
+  MaxHP: 105
+  MaxSpeed: 107
+  RollSpeed: 125
+  PitchSpeed: 78
+  PayloadLimit: 2000
+  ModelForwardYaw: 90
+  Description: "\u96D9\u767C\u8266\u8F09\u591A\u7528\u9014\u6230\u9B25\u6A5F\uFF0C\u5177\u5927\u578B\u7FFC\u6839\u5EF6\u4F38\u6BB5\u3002"
+  SortOrder: 4

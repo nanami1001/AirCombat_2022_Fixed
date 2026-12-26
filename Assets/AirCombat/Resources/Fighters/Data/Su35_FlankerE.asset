@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: Su35_FlankerE
+  m_EditorClassIdentifier: 
+  Id: Su35_FlankerE
+  DisplayName: Su-35 Flanker-E
+  ModelPrefab: {fileID: 2049827239024801833, guid: 3bdef3ed7cb4a424f90bb4aa7040fc82, type: 3}
+  MaxHP: 115
+  MaxSpeed: 111
+  RollSpeed: 135
+  PitchSpeed: 84
+  PayloadLimit: 2400
+  ModelForwardYaw: -90
+  Description: "\u5177\u63A8\u529B\u5411\u91CF\u63A7\u5236\u7684\u9AD8\u654F\u6377\u591A\u7528\u9014\u6230\u9B25\u6A5F\u3002"
+  SortOrder: 10

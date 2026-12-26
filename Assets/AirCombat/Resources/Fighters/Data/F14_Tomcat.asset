@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: F14_Tomcat
+  m_EditorClassIdentifier: 
+  Id: F14_Tomcat
+  DisplayName: F-14 Tomcat
+  ModelPrefab: {fileID: 7206737706075773026, guid: 9b386478fbb452a40b25222a59f1488a, type: 3}
+  MaxHP: 110
+  MaxSpeed: 105
+  RollSpeed: 105
+  PitchSpeed: 68
+  PayloadLimit: 2100
+  ModelForwardYaw: 90
+  Description: "\u96D9\u5F15\u64CE\u8266\u8F09\u6230\u9B25\u6A5F\uFF0C\u914D\u5099\u53EF\u8B8A\u5F8C\u63A0\u7FFC\u3002"
+  SortOrder: 0

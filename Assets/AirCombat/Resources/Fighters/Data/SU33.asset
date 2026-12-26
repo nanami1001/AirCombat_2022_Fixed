@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: SU33
+  m_EditorClassIdentifier: 
+  Id: SU33
+  DisplayName: Su-33
+  ModelPrefab: {fileID: 4115256825173029442, guid: dec1f93ceb58ee745b6567ee5d4bd195, type: 3}
+  MaxHP: 120
+  MaxSpeed: 102
+  RollSpeed: 100
+  PitchSpeed: 66
+  PayloadLimit: 2200
+  ModelForwardYaw: -90
+  Description: "\u5927\u578B\u8266\u8F09\u96D9\u767C\u6230\u9B25\u6A5F\uFF0C\u5177\u524D\u7FFC\u8207\u6298\u758A\u7FFC\u7D50\u69CB\u3002"
+  SortOrder: 3

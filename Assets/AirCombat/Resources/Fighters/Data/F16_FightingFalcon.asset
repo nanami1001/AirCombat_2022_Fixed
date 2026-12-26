@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: F16_FightingFalcon
+  m_EditorClassIdentifier: 
+  Id: F16_FightingFalcon
+  DisplayName: F-16 Fighting Falcon
+  ModelPrefab: {fileID: 105529043094852617, guid: 951718565f8105a4b86fea2573d60491, type: 3}
+  MaxHP: 100
+  MaxSpeed: 110
+  RollSpeed: 145
+  PitchSpeed: 90
+  PayloadLimit: 1800
+  ModelForwardYaw: -90
+  Description: "\u55AE\u767C\u591A\u7528\u9014\u6230\u9B25\u6A5F\uFF0C\u5177\u9AD8\u654F\u6377\u5EA6\u3002"
+  SortOrder: 6
