@@ -17,22 +17,23 @@ public class AudioManager : MonoBehaviour
     readonly List<AudioSource> effects = new List<AudioSource>();
     readonly Dictionary<AudioSource, float> effectVolumeScales = new Dictionary<AudioSource, float>();
     readonly Dictionary<string, AudioClip> generatedCues = new Dictionary<string, AudioClip>();
-    float musicVolume = 1, sfxVolume = 1;
+    float masterVolume = 1, musicVolume = 1, sfxVolume = 1;
     bool previousMissileReady;
 
     void Awake()
     {
         I = this;
+        masterVolume = PlayerPrefs.GetFloat("MasterVolume", 1);
         musicVolume = PlayerPrefs.GetFloat("MusicVolume", 1);
         sfxVolume = PlayerPrefs.GetFloat("SfxVolume", 1);
         music = gameObject.AddComponent<AudioSource>();
         music.clip = Load("bgm_battle");
         music.loop = true;
         music.spatialBlend = 0;
-        music.volume = musicVolume;
+        music.volume = musicVolume * masterVolume;
         oneShot2D = gameObject.AddComponent<AudioSource>();
         oneShot2D.spatialBlend = 0;
-        oneShot2D.volume = sfxVolume;
+        oneShot2D.volume = sfxVolume * masterVolume;
         AddSweepCue("missile_launch", 260, 820, .28f);
         AddSweepCue("countermeasure_release", 760, 420, .24f);
         AddSweepCue("lock_complete", 620, 990, .25f);
@@ -85,7 +86,7 @@ public class AudioManager : MonoBehaviour
         source.clip = Load(clipName);
         source.loop = true;
         source.spatialBlend = 0;
-        source.volume = sfxVolume;
+        source.volume = sfxVolume * masterVolume;
         return source;
     }
 
@@ -109,7 +110,7 @@ public class AudioManager : MonoBehaviour
         source.spatialBlend = 1;
         source.minDistance = 25;
         source.maxDistance = 1200;
-        source.volume = volume * sfxVolume;
+        source.volume = volume * sfxVolume * masterVolume;
         effects.Add(source);
         effectVolumeScales[source] = volume;
         if (source.clip) source.Play();
@@ -129,7 +130,7 @@ public class AudioManager : MonoBehaviour
             source.spatialBlend = 1;
             source.minDistance = 20;
             source.maxDistance = 1000;
-            source.volume = sfxVolume;
+            source.volume = sfxVolume * masterVolume;
             effects.Add(source);
             effectVolumeScales[source] = 1;
         }
@@ -147,7 +148,7 @@ public class AudioManager : MonoBehaviour
     public void PlayAt(string name, Vector3 position)
     {
         AudioClip clip = ResolveClip(name);
-        if (clip) AudioSource.PlayClipAtPoint(clip, position, sfxVolume);
+        if (clip) AudioSource.PlayClipAtPoint(clip, position, sfxVolume * masterVolume);
     }
 
     public void PlayResult(bool won)
@@ -160,10 +161,10 @@ public class AudioManager : MonoBehaviour
     {
         musicVolume = Mathf.Clamp01(musicLevel);
         sfxVolume = Mathf.Clamp01(sfxLevel);
-        if (music) music.volume = musicVolume;
-        if (oneShot2D) oneShot2D.volume = sfxVolume;
-        if (warning) warning.volume = sfxVolume;
-        if (lockTone) lockTone.volume = sfxVolume;
+        if (music) music.volume = musicVolume * masterVolume;
+        if (oneShot2D) oneShot2D.volume = sfxVolume * masterVolume;
+        if (warning) warning.volume = sfxVolume * masterVolume;
+        if (lockTone) lockTone.volume = sfxVolume * masterVolume;
         for (int i = effects.Count - 1; i >= 0; i--)
         {
             if (!effects[i])
@@ -171,8 +172,14 @@ public class AudioManager : MonoBehaviour
                 effectVolumeScales.Remove(effects[i]);
                 effects.RemoveAt(i);
             }
-            else effects[i].volume = sfxVolume * effectVolumeScales[effects[i]];
+            else effects[i].volume = sfxVolume * masterVolume * effectVolumeScales[effects[i]];
         }
+    }
+
+    public void SetMasterVolume(float level)
+    {
+        masterVolume = Mathf.Clamp01(level);
+        SetVolumes(musicVolume, sfxVolume);
     }
 
     public void StopBattle()
@@ -196,7 +203,7 @@ public class AudioManager : MonoBehaviour
         engine.pitch = Mathf.Lerp(.75f, 1.35f, craft.Speed / Mathf.Max(craft.maxSpeed, 1));
         if (afterburner)
         {
-            bool active = craft.throttle > .5f;
+            bool active = craft.throttle > .5f && PlayerPrefs.GetInt("AfterburnerFx", 1) != 0;
             afterburner.enabled = active;
             if (active && afterburner.clip && !afterburner.isPlaying) afterburner.Play();
         }

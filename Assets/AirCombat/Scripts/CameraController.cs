@@ -5,6 +5,7 @@ public class CameraController : MonoBehaviour
 {
     public Transform target;
     public float distance = 24, height = 6, smooth = 8, sensitivity = .12f;
+    public bool invertY;
     Vector2 look; float idle;
     Quaternion follow;
 
@@ -17,7 +18,9 @@ public class CameraController : MonoBehaviour
             Vector2 d = Mouse.current.delta.ReadValue();
             idle = d.sqrMagnitude > 1 ? 0 : idle + Time.deltaTime;
             look.x = Mathf.Clamp(look.x + d.x * sensitivity, -150, 150);
-            look.y = Mathf.Clamp(look.y - d.y * sensitivity, -60, 60);
+            float verticalDirection = invertY ? 1f : -1f;
+            if (GameManager.I.BattleFighterId == "J20") verticalDirection *= -1f;
+            look.y = Mathf.Clamp(look.y + d.y * sensitivity * verticalDirection, -60, 60);
             if (idle > 1) look = Vector2.Lerp(look, Vector2.zero, 4 * Time.deltaTime);
         }
         // 只帶入部分滾轉，避免畫面暈眩

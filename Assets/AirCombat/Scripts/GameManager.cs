@@ -4,22 +4,32 @@ using System.Linq;
 
 public class GameManager : MonoBehaviour
 {
-    public enum State { MainMenu, Instructions, Settings, Difficulty, AircraftSelect, Loadout, Countdown, Playing, Over }
+    const float VersusShowcaseDuration = 5f;
+    const float CombatCountdownDuration = 3f;
+    const float EnemyAttackGraceDuration = 3f;
+
+    public enum State { MainMenu, Instructions, Settings, Difficulty, AircraftSelect, Loadout, Versus, Countdown, Playing, Ending, Over }
     public static GameManager I { get; private set; }
     public State Current { get; private set; }
-    public float Countdown { get; private set; } = 3f;
+    public float Countdown { get; private set; } = 5f;
+    public float VersusRemaining { get; private set; }
     public bool Paused { get; private set; }
     public bool Won { get; private set; }
     public bool CanFight => Current == State.Playing && !Paused;
+    public bool EnemyCanAttack => CanFight && Time.time >= enemyAttackAllowedAt;
     public GameRules.Difficulty Difficulty { get; private set; } = GameRules.Difficulty.Normal;
     public GameRules.DifficultySpec DifficultySettings => GameRules.Difficulties[(int)Difficulty];
     public FighterData[] Fighters { get; private set; } = new FighterData[0];
+    public bool HasIntegratedFighterSelector { get; private set; }
     public FighterData SelectedFighter => Fighters.Length > AircraftIndex ? Fighters[AircraftIndex] : null;
     public string SelectedFighterId => SelectedFighter ? SelectedFighter.Id : null;
     public string BattleFighterId { get; private set; }
     public bool HasCompleteFighterCatalog { get; private set; }
     public FighterData EnemyFighter { get; private set; }
     public int AircraftIndex { get; private set; }
+    public float SelectedPayloadLimit => SelectedFighter
+        ? Mathf.Min(SelectedFighter.PayloadLimit, GameRules.GameplayPayloadLimit)
+        : 0;
     public int GunIndex { get; private set; } = 1;
     public int MissileIndex { get; private set; } = 1;
     public int MissileCount { get; private set; } = 6;
@@ -37,10 +47,18 @@ public class GameManager : MonoBehaviour
     public WeaponController Player { get; private set; }
     public WeaponController Enemy { get; private set; }
     float battleStartedAt, nextFlybyTime, nextCollisionDamage;
+    float enemyAttackAllowedAt;
+    int lastCountdownSecond = 6;
+    bool battleEnding;
+    State settingsReturnState = State.MainMenu;
+    bool settingsReturnPaused;
+    bool hasSettingsReturn;
 
     void Awake()
     {
         I = this;
+        WeaponCatalog.Load();
+        LoadoutStore.Load();
         FighterData[] loadedFighters = Resources.LoadAll<FighterData>("Fighters/Data");
         FighterData[] catalogFighters = FighterCatalog.Load(loadedFighters);
         HasCompleteFighterCatalog = catalogFighters.Length == 21;
@@ -62,6 +80,13 @@ public class GameManager : MonoBehaviour
             Debug.LogError($"Expected 21 catalog FighterData assets under Resources/Fighters/Data, found {catalogFighters.Length}. " +
                 "Check Assets/AirCombat/Resources/Fighters/Data/fighters.json.");
             AircraftIndex = Fighters.Length > 1 ? 1 : 0;
+        }
+        ApplyLoadoutForSelectedFighter();
+        if (HasCompleteFighterCatalog && missingModels == 0)
+        {
+            var selector = gameObject.AddComponent<FighterSelect.FighterSelectMenu>();
+            selector.ConfigureForGame(Fighters);
+            HasIntegratedFighterSelector = true;
         }
         Time.timeScale = 1f;
         if (FindObjectOfType<Light>() == null)
@@ -108,6 +133,7 @@ public class GameManager : MonoBehaviour
         int next = Mathf.Clamp(index, 0, Fighters.Length - 1);
         if (next == AircraftIndex) return;
         AircraftIndex = next;
+        ApplyLoadoutForSelectedFighter();
         SelectionRevision++;
     }
 
@@ -134,59 +160,100 @@ public class GameManager : MonoBehaviour
     {
         if (Fighters.Length == 0) return;
         AircraftIndex = (AircraftIndex + delta + Fighters.Length) % Fighters.Length;
+        ApplyLoadoutForSelectedFighter();
         SelectionRevision++;
     }
 
     public void SetGun(int index)
     {
+        if (index < 0 || index >= GameRules.Guns.Length ||
+            (WeaponCatalog.IsLoaded && !WeaponCatalog.IsGunCompatible(SelectedFighterId, index)))
+            return;
         int next = Mathf.Clamp(index, 0, GameRules.Guns.Length - 1);
         if (next == GunIndex) return;
         GunIndex = next;
         MissileCount = Mathf.Min(MissileCount, GameRules.Missiles[MissileIndex].Maximum);
+        SaveSelectedLoadout();
         SelectionRevision++;
     }
 
-    public void SetGunRelative(int delta) =>
+    public void SetGunRelative(int delta)
+    {
+        if (WeaponCatalog.IsLoaded)
+        {
+            int next = WeaponCatalog.NextGun(SelectedFighterId, GunIndex, delta < 0 ? -1 : 1);
+            if (next >= 0) SetGun(next);
+            return;
+        }
         SetGun((GunIndex + delta + GameRules.Guns.Length) % GameRules.Guns.Length);
+    }
 
     public void SetMissile(int index)
     {
+        if (index < 0 || index >= GameRules.Missiles.Length ||
+            (WeaponCatalog.IsLoaded && !WeaponCatalog.IsMissileCompatible(SelectedFighterId, index)))
+            return;
         int next = Mathf.Clamp(index, 0, GameRules.Missiles.Length - 1);
         if (next == MissileIndex) return;
         MissileIndex = next;
         MissileCount = Mathf.Min(MissileCount, GameRules.Missiles[MissileIndex].Maximum);
+        SaveSelectedLoadout();
         SelectionRevision++;
     }
 
-    public void SetMissileRelative(int delta) =>
+    public void SetMissileRelative(int delta)
+    {
+        if (WeaponCatalog.IsLoaded)
+        {
+            int next = WeaponCatalog.NextMissile(SelectedFighterId, MissileIndex, delta < 0 ? -1 : 1);
+            if (next >= 0) SetMissile(next);
+            return;
+        }
         SetMissile((MissileIndex + delta + GameRules.Missiles.Length) % GameRules.Missiles.Length);
+    }
 
     public bool ChangeMissileCount(int delta)
     {
         int next = Mathf.Clamp(MissileCount + delta, 0, GameRules.Missiles[MissileIndex].Maximum);
-        if (next == MissileCount || (delta > 0 && GameRules.LoadoutWeight(GunIndex, MissileIndex, next) >
-            SelectedFighter.PayloadLimit)) return false;
+        if (next == MissileCount) return false;
         MissileCount = next;
+        SaveSelectedLoadout();
         SelectionRevision++;
         return true;
     }
 
     public float SelectedLoadoutWeight => GameRules.LoadoutWeight(GunIndex, MissileIndex, MissileCount);
-    public bool LoadoutValid => SelectedFighter != null && SelectedLoadoutWeight <= SelectedFighter.PayloadLimit;
+    public bool LoadoutOverweight => SelectedFighter != null &&
+        SelectedLoadoutWeight > SelectedPayloadLimit;
+    public bool LoadoutValid => SelectedFighter != null &&
+        (!WeaponCatalog.IsLoaded ||
+         (WeaponCatalog.IsMissileCompatible(SelectedFighterId, MissileIndex) &&
+          (GunIndex < 0 || WeaponCatalog.IsGunCompatible(SelectedFighterId, GunIndex)) &&
+          MissileCount >= 0 && MissileCount <= GameRules.Missiles[MissileIndex].Maximum));
 
     public void Navigate(State destination)
     {
-        if (destination == State.Settings && Player)
+        if (destination == State.Settings && Current != State.Settings)
         {
-            Paused = true;
-            Time.timeScale = 0;
+            settingsReturnState = Current;
+            settingsReturnPaused = Paused;
+            hasSettingsReturn = true;
+            if (Player) SetPaused(true);
         }
         else if (destination == State.Playing)
         {
-            Paused = false;
-            Time.timeScale = 1;
+            SetPaused(false);
         }
         Current = destination;
+    }
+
+    public void ReturnFromSettings()
+    {
+        if (Current != State.Settings) return;
+        Current = hasSettingsReturn ? settingsReturnState : State.MainMenu;
+        bool restorePaused = hasSettingsReturn && settingsReturnPaused;
+        hasSettingsReturn = false;
+        SetPaused(restorePaused);
     }
 
     public void GoToLoadout()
@@ -206,10 +273,13 @@ public class GameManager : MonoBehaviour
         }
         if (!LoadoutValid)
         {
-            Debug.LogWarning($"Cannot start with the current loadout: " +
-                $"{SelectedLoadoutWeight:0} kg exceeds {SelectedFighter.PayloadLimit:0} kg for {SelectedFighter.Id}.");
+            Debug.LogError($"Cannot start with the current loadout: it is incompatible with {SelectedFighter.Id}.");
+            if (AudioManager.I) AudioManager.I.Play2D("ui_error");
             return;
         }
+        if (LoadoutOverweight)
+            Debug.LogWarning($"Starting overweight: {SelectedLoadoutWeight:0} kg exceeds " +
+                $"{SelectedPayloadLimit:0} kg for {SelectedFighter.Id}; speed and maneuverability are reduced.");
         FighterData aircraft = SelectedFighter;
         // 每場隨機挑選敵機（含與玩家同型）
         FighterData[] available = System.Array.FindAll(Fighters, fighter => fighter.ModelPrefab);
@@ -237,23 +307,30 @@ public class GameManager : MonoBehaviour
         Player.target = Enemy.GetComponent<HealthSystem>();
         Enemy.target = Player.GetComponent<HealthSystem>();
 
-        Player.Configure(GameRules.Guns[GunIndex], GameRules.Missiles[MissileIndex],
-            MissileCount, aircraft.PayloadLimit, GameRules.Missiles[MissileIndex].HitChance, difficulty.AimSpread);
+        int playerGunIndex = Mathf.Max(0, GunIndex);
+        Player.Configure(GameRules.Guns[playerGunIndex], GameRules.Missiles[MissileIndex],
+            MissileCount, SelectedPayloadLimit, GameRules.Missiles[MissileIndex].HitChance,
+            difficulty.AimSpread, GunIndex >= 0);
         Player.lockAngle = AircraftSpecs.LockAngle(aircraft);
         Player.lockRange = aircraft.HasCatalogData
             ? Mathf.Clamp(aircraft.LockDistanceKm * 8f, 400f, 1440f)
             : 1100f;
         Player.LockTimeMultiplier = .85f;
-        Enemy.Configure(GameRules.Guns[1], GameRules.Missiles[0], 3,
-            enemyAircraft.PayloadLimit, GameRules.Missiles[0].HitChance * difficulty.EnemyAccuracy,
-            1f / Mathf.Max(.65f, difficulty.EnemyAccuracy));
+        int enemyGunIndex = WeaponCatalog.IsLoaded ? WeaponCatalog.DefaultGun(enemyAircraft.Id) : 1;
+        int enemyMissileIndex = WeaponCatalog.IsLoaded ? WeaponCatalog.DefaultMissile(enemyAircraft.Id) : 0;
+        if (enemyMissileIndex < 0) enemyMissileIndex = 0;
+        Enemy.Configure(GameRules.Guns[Mathf.Max(0, enemyGunIndex)],
+            GameRules.Missiles[enemyMissileIndex], 3,
+            Mathf.Min(enemyAircraft.PayloadLimit, GameRules.GameplayPayloadLimit),
+            GameRules.Missiles[enemyMissileIndex].HitChance * difficulty.EnemyAccuracy,
+            1f / Mathf.Max(.65f, difficulty.EnemyAccuracy), enemyGunIndex >= 0);
         Enemy.lockAngle = AircraftSpecs.LockAngle(enemyAircraft);
         Enemy.lockRange = enemyAircraft.HasCatalogData
             ? Mathf.Clamp(enemyAircraft.LockDistanceKm * 8f, 400f, 1440f)
             : 900f;
         Enemy.gunDamage *= difficulty.EnemyDamage;
         Enemy.DamageScale = difficulty.EnemyDamage;
-        Enemy.missileSelected = true;
+        Enemy.missileSelected = enemyGunIndex < 0;
         Enemy.LockTimeMultiplier = difficulty.LockTime;
         Player.LockAngleMultiplier = difficulty.PlayerLockTolerance;
         Enemy.gameObject.AddComponent<EnemyAI>().Configure(difficulty);
@@ -275,12 +352,17 @@ public class GameManager : MonoBehaviour
         MissileShotsFired = MissileHits = 0;
         CountermeasureEvades = 0;
         battleStartedAt = Time.time;
-        Countdown = 3;
+        enemyAttackAllowedAt = 0;
+        VersusRemaining = VersusShowcaseDuration;
+        Countdown = CombatCountdownDuration;
+        lastCountdownSecond = Mathf.CeilToInt(CombatCountdownDuration) + 1;
+        battleEnding = false;
         nextFlybyTime = Time.time;
         nextCollisionDamage = Time.time;
-        Current = State.Countdown;
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        SetAircraftMotion(false);
+        Current = State.Versus;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 
     void ClearBattle()
@@ -300,7 +382,22 @@ public class GameManager : MonoBehaviour
         Player = null;
         Enemy = null;
         BattleFighterId = null;
+        VersusRemaining = 0;
         if (AudioManager.I) AudioManager.I.StopBattle();
+    }
+
+    void SetAircraftMotion(bool enabled)
+    {
+        if (Player)
+        {
+            AircraftController flight = Player.GetComponent<AircraftController>();
+            if (flight) flight.enabled = enabled;
+        }
+        if (Enemy)
+        {
+            AircraftController flight = Enemy.GetComponent<AircraftController>();
+            if (flight) flight.enabled = enabled;
+        }
     }
 
     public void RecordGunShot(WeaponController owner)
@@ -388,11 +485,34 @@ public class GameManager : MonoBehaviour
             else if (Current == State.Over && kb.rKey.wasPressedThisFrame) Restart();
         }
 
-        if (Current == State.Countdown && Countdown > 0) Countdown -= Time.deltaTime;
-        if (Current == State.Countdown && Countdown <= 0)
+        if (Current == State.Versus)
         {
-            Current = State.Playing;
-            battleStartedAt = Time.time;
+            VersusRemaining = Mathf.Max(0, VersusRemaining - Time.deltaTime);
+            if (VersusRemaining <= 0)
+            {
+                Countdown = CombatCountdownDuration;
+                lastCountdownSecond = Mathf.CeilToInt(CombatCountdownDuration) + 1;
+                SetAircraftMotion(true);
+                Current = State.Countdown;
+            }
+        }
+
+        else if (Current == State.Countdown)
+        {
+            Countdown = Mathf.Max(0, Countdown - Time.deltaTime);
+            int second = Mathf.CeilToInt(Countdown);
+            if (second != lastCountdownSecond)
+            {
+                lastCountdownSecond = second;
+                if (AudioManager.I)
+                    AudioManager.I.Play2D(second > 0 ? "countdown_beep" : "countdown_go");
+            }
+            if (Countdown <= 0)
+            {
+                Current = State.Playing;
+                battleStartedAt = Time.time;
+                enemyAttackAllowedAt = Time.time + EnemyAttackGraceDuration;
+            }
         }
 
         if (CanFight)
@@ -402,7 +522,7 @@ public class GameManager : MonoBehaviour
             {
                 nextCollisionDamage = Time.time + 1;
                 Vector3 impact = (Player.transform.position + Enemy.transform.position) * .5f;
-                Effect.Burst(impact, 14);
+                Effect.SmallExplosion(impact, 5f);
                 AudioManager.I.PlayAt("explosion_small", impact);
                 Player.GetComponent<HealthSystem>().Damage(25);
                 Enemy.GetComponent<HealthSystem>().Damage(25);
@@ -418,7 +538,7 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        bool locked = (Current == State.Playing || Current == State.Countdown) && !Paused;
+        bool locked = Current == State.Playing && !Paused;
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !locked;
     }
@@ -431,6 +551,7 @@ public class GameManager : MonoBehaviour
         Time.timeScale = 1;
         Paused = false;
         ClearBattle();
+        hasSettingsReturn = false;
         Current = State.MainMenu;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
@@ -438,13 +559,72 @@ public class GameManager : MonoBehaviour
 
     public void Destroyed(HealthSystem h)
     {
-        if (Current == State.Over) return;
+        if (battleEnding || Current == State.Over || !Player || !Enemy) return;
+        battleEnding = true;
         Won = h.gameObject != Player.gameObject;
-        Current = State.Over;
         BattleDuration = Mathf.Max(0, Time.time - battleStartedAt);
-        Time.timeScale = 0;
+        Current = State.Ending;
+        FreezeAircraft(Player);
+        FreezeAircraft(Enemy);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        AudioManager.I.PlayResult(Won);
+        StartCoroutine(FinishBattleAfterDestruction(h));
+    }
+
+    void FreezeAircraft(WeaponController aircraft)
+    {
+        AircraftController flight = aircraft.GetComponent<AircraftController>();
+        if (flight) flight.enabled = false;
+        PlayerPilot pilot = aircraft.GetComponent<PlayerPilot>();
+        if (pilot) pilot.enabled = false;
+        EnemyAI ai = aircraft.GetComponent<EnemyAI>();
+        if (ai) ai.enabled = false;
+    }
+
+    System.Collections.IEnumerator FinishBattleAfterDestruction(HealthSystem destroyed)
+    {
+        Vector3 position = destroyed.transform.position;
+        if (AudioManager.I) AudioManager.I.PlayAt("explosion_large", position);
+        Effect.PlayVfx("flash", position, 1, .12f, 1, 10f, Color.white);
+        yield return new WaitForSeconds(.12f);
+        Effect.PlayVfx("explosion_4x4", position, 4, 1.2f, 18, 18f, new Color(1f, .55f, .2f));
+        yield return new WaitForSeconds(.45f);
+        Effect.PlayVfx("smoke_puff_4x4", position, 4, 1.8f, 14, 14f, new Color(.32f, .34f, .36f));
+        yield return new WaitForSeconds(1.83f);
+        foreach (Renderer renderer in destroyed.GetComponentsInChildren<Renderer>(true))
+            renderer.enabled = false;
+        Current = State.Over;
+        if (AudioManager.I) AudioManager.I.PlayResult(Won);
+    }
+
+    void ApplyLoadoutForSelectedFighter()
+    {
+        if (!SelectedFighter) return;
+        int gunIndex = WeaponCatalog.IsLoaded
+            ? WeaponCatalog.DefaultGun(SelectedFighter.Id)
+            : Mathf.Clamp(GunIndex, 0, GameRules.Guns.Length - 1);
+        int missileIndex = WeaponCatalog.IsLoaded
+            ? WeaponCatalog.DefaultMissile(SelectedFighter.Id)
+            : Mathf.Clamp(MissileIndex, 0, GameRules.Missiles.Length - 1);
+        LoadoutStore.Entry saved = LoadoutStore.Find(SelectedFighter.Id);
+        if (saved != null && WeaponCatalog.IsLoaded)
+        {
+            int savedGun = WeaponCatalog.GunIndex(saved.gun);
+            int savedMissile = WeaponCatalog.MissileIndex(saved.missile);
+            if (WeaponCatalog.IsGunCompatible(SelectedFighter.Id, savedGun)) gunIndex = savedGun;
+            if (WeaponCatalog.IsMissileCompatible(SelectedFighter.Id, savedMissile))
+                missileIndex = savedMissile;
+        }
+        GunIndex = gunIndex;
+        MissileIndex = Mathf.Max(0, missileIndex);
+        MissileCount = saved != null
+            ? Mathf.Clamp(saved.missileCount, 0, GameRules.Missiles[MissileIndex].Maximum)
+            : Mathf.Min(4, GameRules.Missiles[MissileIndex].Maximum);
+    }
+
+    void SaveSelectedLoadout()
+    {
+        if (SelectedFighter)
+            LoadoutStore.Save(SelectedFighter.Id, GunIndex, MissileIndex, MissileCount);
     }
 }

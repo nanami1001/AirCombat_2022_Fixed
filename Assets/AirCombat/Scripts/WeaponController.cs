@@ -24,7 +24,7 @@ public class WeaponController : MonoBehaviour
     public float LockAngleMultiplier { get; set; } = 1;
     public float EffectiveLockAngle => lockAngle * LockAngleMultiplier;
     public bool CanFireMissile => GameManager.I && GameManager.I.CanFight && target && !target.Dead &&
-        Locked && Reload <= 0 && missiles > 0 && LoadoutWeight <= LoadoutLimit && IsMissileTargetInEnvelope();
+        Locked && Reload <= 0 && missiles > 0 && IsMissileTargetInEnvelope();
     public GameRules.GunSpec Gun { get; private set; }
     public GameRules.MissileSpec Missile { get; private set; }
     public AudioSource GunAudio { get; set; }
@@ -35,13 +35,15 @@ public class WeaponController : MonoBehaviour
     float heatPerShot = .03f;
     float nextShot;
     int nextMissilePoint;
+    bool gunEnabled = true;
 
     public void Configure(GameRules.GunSpec gun, GameRules.MissileSpec missile, int missileCount,
-        float payloadLimit, float hitChance, float spreadMultiplier)
+        float payloadLimit, float hitChance, float spreadMultiplier, bool hasGun = true)
     {
         Gun = gun;
         Missile = missile;
         missiles = missileCount;
+        gunEnabled = hasGun;
         LoadoutLimit = payloadLimit;
         missileHitChance = hitChance;
         aimSpread = spreadMultiplier;
@@ -49,9 +51,9 @@ public class WeaponController : MonoBehaviour
         fireInterval = 1f / gun.FireRate;
         gunRange = gun.Range;
         lockTime = missile.LockTime;
-        MaximumAmmo = Ammo = gun.Ammo;
+        MaximumAmmo = Ammo = hasGun ? gun.Ammo : 0;
         heatPerShot = Mathf.Max(.01f, fireInterval / gun.OverheatSeconds);
-        LoadoutWeight = gun.Weight + missile.Weight * missiles;
+        LoadoutWeight = (hasGun ? gun.Weight : 0) + missile.Weight * missiles;
     }
 
     void Update()
@@ -73,7 +75,7 @@ public class WeaponController : MonoBehaviour
 
     public void FireGun()
     {
-        if (!GameManager.I.CanFight || Overheated || Ammo <= 0 || Time.time < nextShot) return;
+        if (!gunEnabled || !GameManager.I.CanFight || Overheated || Ammo <= 0 || Time.time < nextShot) return;
         nextShot = Time.time + fireInterval;
         Ammo--;
         if ((Heat += heatPerShot) >= 1) Overheated = true;

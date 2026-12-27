@@ -6,6 +6,7 @@ public class EnemyAI : MonoBehaviour
     float breakUntil, nextMissile, nextEvadeCheck, evadeChance = .5f, missileInterval = 9;
     float reactionUntil, aiReaction = .9f, attackAggression = .75f;
     Vector3 breakDir;
+    bool combatInitialized;
     public bool IsEvading => Time.time < breakUntil;
 
     void Awake() { craft = GetComponent<AircraftController>(); weapons = GetComponent<WeaponController>(); }
@@ -28,6 +29,12 @@ public class EnemyAI : MonoBehaviour
         {
             if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, false);
             return;
+        }
+        if (!combatInitialized)
+        {
+            combatInitialized = true;
+            reactionUntil = Time.time + aiReaction;
+            nextMissile = Time.time + missileInterval;
         }
 
         var player = weapons.target.transform;
@@ -68,10 +75,11 @@ public class EnemyAI : MonoBehaviour
         float pursuitThreshold = Mathf.Lerp(275f, 500f, 1f - attackAggression);
         craft.throttle = dist > pursuitThreshold ? attackAggression : -attackAggression;
 
-        bool firingGun = dist < 450 && Vector3.Angle(transform.forward, to) < 5;
+        bool firingGun = GameManager.I.EnemyCanAttack &&
+            dist < 450 && Vector3.Angle(transform.forward, to) < 5;
         if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, firingGun);
         if (firingGun) weapons.FireGun();
-        if (weapons.Locked && Time.time > nextMissile && dist > 200)
+        if (GameManager.I.EnemyCanAttack && weapons.Locked && Time.time > nextMissile && dist > 200)
         {
             weapons.FireMissile();
             nextMissile = Time.time + missileInterval;

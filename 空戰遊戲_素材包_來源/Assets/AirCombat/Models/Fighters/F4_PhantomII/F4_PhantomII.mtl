@@ -1,0 +1,22 @@
+newmtl F4_body
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd F4_PhantomII_Albedo.png
+
+newmtl F4_glass
+Kd 0.070 0.110 0.130
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl F4_metal
+Kd 0.220 0.220 0.230
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+

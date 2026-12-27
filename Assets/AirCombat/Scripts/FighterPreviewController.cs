@@ -7,10 +7,13 @@ public sealed class FighterPreviewController : MonoBehaviour
     const int PreviewLayer = 30;
     const int TextureWidth = 768;
     const int TextureHeight = 512;
+    const int ShowcaseWidth = 512;
+    const int ShowcaseHeight = 320;
 
     Camera previewCamera;
     RenderTexture previewTexture;
     readonly Dictionary<string, RenderTexture> thumbnails = new Dictionary<string, RenderTexture>();
+    readonly Dictionary<string, RenderTexture> showcaseTextures = new Dictionary<string, RenderTexture>();
     GameObject previewRoot;
     // F14WingSweep 隨 Model_fixed 提供；用名稱取得型別，模型資源不在時專案仍可編譯
     static readonly System.Type F14SweepType = System.Type.GetType("F14WingSweep, Assembly-CSharp");
@@ -86,6 +89,59 @@ public sealed class FighterPreviewController : MonoBehaviour
         return texture;
     }
 
+    public RenderTexture GetShowcaseTexture(FighterData fighter)
+    {
+        if (!fighter || !fighter.ModelPrefab) return null;
+        RenderTexture texture;
+        if (showcaseTextures.TryGetValue(fighter.Id, out texture) && texture) return texture;
+
+        texture = new RenderTexture(ShowcaseWidth, ShowcaseHeight, 16, RenderTextureFormat.ARGB32)
+        {
+            name = "Fighter Showcase " + fighter.Id,
+            useMipMap = false,
+            autoGenerateMips = false
+        };
+        bool previewWasActive = previewRoot && previewRoot.activeSelf;
+        if (previewWasActive) previewRoot.SetActive(false);
+        GameObject model = Instantiate(fighter.ModelPrefab, transform);
+        model.name = fighter.Id + " Showcase";
+        SetLayerRecursively(model, PreviewLayer);
+        foreach (Behaviour behaviour in model.GetComponentsInChildren<Behaviour>(true))
+            behaviour.enabled = false;
+        foreach (Collider collider in model.GetComponentsInChildren<Collider>(true))
+            collider.enabled = false;
+        foreach (ParticleSystem particles in model.GetComponentsInChildren<ParticleSystem>(true))
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        Transform modelRoot = model.transform.Find("ModelRoot");
+        if (modelRoot)
+            ModelLoader.Fit(model.transform, modelRoot, fighter.ModelCorrection, AircraftSpecs.ModelSize);
+        model.transform.localRotation = Quaternion.Euler(0, 130, 0);
+
+        Bounds bounds = GetRendererBounds(model);
+        float distance = Mathf.Max(bounds.size.magnitude * 1.8f, 8);
+        RenderTexture previousTexture = previewCamera.targetTexture;
+        Vector3 previousPosition = previewCamera.transform.position;
+        Quaternion previousRotation = previewCamera.transform.rotation;
+        float previousFarClip = previewCamera.farClipPlane;
+        Color previousBackground = previewCamera.backgroundColor;
+        previewCamera.targetTexture = texture;
+        previewCamera.backgroundColor = SelectionBackground;
+        previewCamera.transform.position = bounds.center + new Vector3(0, bounds.extents.y * .4f, -distance);
+        previewCamera.transform.LookAt(bounds.center);
+        previewCamera.farClipPlane = distance * 4 + bounds.size.magnitude;
+        previewCamera.Render();
+        previewCamera.targetTexture = previousTexture;
+        previewCamera.transform.SetPositionAndRotation(previousPosition, previousRotation);
+        previewCamera.farClipPlane = previousFarClip;
+        previewCamera.backgroundColor = previousBackground;
+        model.SetActive(false);
+        Destroy(model);
+        if (previewWasActive) previewRoot.SetActive(true);
+        showcaseTextures[fighter.Id] = texture;
+        return texture;
+    }
+
     void Awake()
     {
         previewTexture = new RenderTexture(TextureWidth, TextureHeight, 16, RenderTextureFormat.ARGB32)
@@ -125,6 +181,15 @@ public sealed class FighterPreviewController : MonoBehaviour
 
     void Update()
     {
+        if (GameManager.I && GameManager.I.Current == GameManager.State.AircraftSelect &&
+            GameManager.I.HasIntegratedFighterSelector)
+        {
+            DestroyPreviewRoot();
+            displayedIndex = -1;
+            dragging = false;
+            return;
+        }
+
         if (GameManager.I == null || (GameManager.I.Current != GameManager.State.AircraftSelect &&
             GameManager.I.Current != GameManager.State.Over))
         {
@@ -345,6 +410,12 @@ public sealed class FighterPreviewController : MonoBehaviour
             if (!thumbnail) continue;
             thumbnail.Release();
             Destroy(thumbnail);
+        }
+        foreach (RenderTexture texture in showcaseTextures.Values)
+        {
+            if (!texture) continue;
+            texture.Release();
+            Destroy(texture);
         }
         if (previewCamera) Destroy(previewCamera.gameObject);
         DestroyPreviewRoot();

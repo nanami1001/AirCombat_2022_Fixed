@@ -1,0 +1,1499 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.Audio;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+public class HUDController : MonoBehaviour
+{
+    public static HUDController I { get; private set; }
+    static readonly Color Cyan = new Color(0.208f, 0.949f, 0.878f, 1f);
+    static readonly Color TextColor = new Color(0.910f, 0.965f, 1f, 1f);
+    static readonly Color PanelColor = new Color(6f / 255f, 17f / 255f, 31f / 255f, 0.92f);
+    static readonly Color BackgroundColor = new Color(0.024f, 0.067f, 0.122f, 1f);
+    static readonly Color Amber = new Color(1f, 0.690f, 0.125f, 1f);
+    static readonly Color Red = new Color(1f, 0.302f, 0.369f, 1f);
+    static readonly Color Green = new Color(0.361f, 1f, 0.616f, 1f);
+    // 戰鬥 HUD：面板底色 alpha .35、邊框 .6；文字與量表不透明
+    static readonly Color HudFill = new Color(6f / 255f, 17f / 255f, 31f / 255f, .35f);
+    static readonly Color HudBorder = new Color(0.208f, 0.949f, 0.878f, .6f);
+    static readonly Color BarTrack = new Color(.12f, .18f, .24f, 1f);
+
+    Canvas canvas;
+    RectTransform root;
+    readonly Stack<RectTransform> panels = new Stack<RectTransform>();
+    TMP_FontAsset font;
+    bool settingsFromPause;
+    float musicVolume = 1f, sfxVolume = 1f, mouseSensitivity = .12f;
+    readonly int[] resolutions = { 1280, 1600, 1920 };
+    int resolutionIndex = 2;
+    GameManager.State lastState = (GameManager.State)(-1);
+    int lastSelectionRevision = -1;
+    TMP_Text playerHpText, enemyHpText, enemyNameText, weaponText, flightText, heatText, countdownText, warningText;
+    TMP_Text enemyDistanceText, enemyLockText, countermeasureText, hitText;
+    Image playerHpFill, enemyHpFill, heatFill, throttleFill;
+    Image enemyLockFill;
+    readonly List<Image> playerHpSegments = new List<Image>();
+    readonly List<Image> heatSegments = new List<Image>();
+    RectTransform reticle, leadMarker, lockMarker, radarEnemyMarker, enemyInfoPanel;
+    RectTransform[] radarCompassLabels;
+    RingGraphic lockRing;
+    RectTransform enemyDirectionIndicator;
+    Image lockWarning;
+    bool lastPaused;
+    bool pausedInstructions;
+    float previousPlayerHp = -1f;
+    ScrollRect fighterScroll;
+    float savedScroll = 1f;
+    string scrollFaction;
+    readonly List<WarningSlot> warningSlots = new List<WarningSlot>();
+
+    sealed class WarningSlot
+    {
+        public RectTransform Root;
+        public TMP_Text Text;
+        public Image Icon;
+    }
+
+    void Awake()
+    {
+        if (I && I != this)
+        {
+            Destroy(this);
+            return;
+        }
+        I = this;
+        musicVolume = PlayerPrefs.GetFloat("MusicVolume", 1f);
+        sfxVolume = PlayerPrefs.GetFloat("SfxVolume", 1f);
+        mouseSensitivity = PlayerPrefs.GetFloat("MouseSensitivity", .12f);
+        resolutionIndex = Mathf.Clamp(PlayerPrefs.GetInt("ResolutionIndex", 2), 0, resolutions.Length - 1);
+        CreateCanvas();
+        LoadFont();
+        Rebuild();
+    }
+
+    void OnDestroy()
+    {
+        if (I == this) I = null;
+    }
+
+    void OnEnable()
+    {
+        if (canvas) Rebuild();
+    }
+
+    void Update()
+    {
+        if (!canvas) return;
+        var game = GameManager.I;
+        if (game && (game.Current != lastState || game.Paused != lastPaused))
+            Rebuild();
+        if (game && game.SelectionRevision != lastSelectionRevision &&
+            (game.Current == GameManager.State.AircraftSelect || game.Current == GameManager.State.Loadout))
+        {
+            lastSelectionRevision = game.SelectionRevision;
+            Rebuild();
+        }
+        if (game && (game.Current == GameManager.State.Countdown || game.Current == GameManager.State.Playing))
+            RefreshCombat(game);
+    }
+
+    void CreateCanvas()
+    {
+        var canvasObject = new GameObject("JetFighter UI", typeof(RectTransform), typeof(Canvas),
+            typeof(CanvasScaler), typeof(GraphicRaycaster));
+        canvasObject.transform.SetParent(transform, false);
+        canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 100;
+
+        var scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scaler.matchWidthOrHeight = .5f;
+
+        EventSystem eventSystem = FindObjectOfType<EventSystem>();
+        if (!eventSystem)
+        {
+            var eventSystemObject = new GameObject("EventSystem", typeof(EventSystem));
+            eventSystem = eventSystemObject.GetComponent<EventSystem>();
+            eventSystemObject.transform.SetParent(transform, false);
+        }
+        if (!eventSystem.GetComponent<InputSystemUIInputModule>())
+            eventSystem.gameObject.AddComponent<InputSystemUIInputModule>();
+        var legacyModule = eventSystem.GetComponent<StandaloneInputModule>();
+        if (legacyModule) Destroy(legacyModule);
+        root = canvasObject.GetComponent<RectTransform>();
+    }
+
+    void LoadFont()
+    {
+        font = Resources.Load<TMP_FontAsset>("JetFighterUI/Fonts/NotoSansTC SDF Runtime");
+        if (!font) font = TMP_Settings.defaultFontAsset;
+    }
+
+    Sprite Sprite(string relativePath)
+    {
+        return Resources.Load<Sprite>("JetFighterUI/" + relativePath);
+    }
+
+    void Clear()
+    {
+        for (int i = root.childCount - 1; i >= 0; i--)
+            Destroy(root.GetChild(i).gameObject);
+    }
+
+    RectTransform Panel(string name, Sprite sprite, Vector2 anchorMin, Vector2 anchorMax,
+        Vector2 anchoredPosition, Vector2 sizeDelta)
+    {
+        var panel = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+        panel.SetParent(root, false);
+        panel.anchorMin = anchorMin;
+        panel.anchorMax = anchorMax;
+        panel.pivot = new Vector2(.5f, .5f);
+        panel.anchoredPosition = anchoredPosition;
+        panel.sizeDelta = sizeDelta;
+        var image = panel.GetComponent<Image>();
+        image.sprite = sprite;
+        image.type = sprite ? Image.Type.Sliced : Image.Type.Simple;
+        image.color = sprite ? TextColor : PanelColor;
+        image.raycastTarget = false;
+        return panel;
+    }
+
+    RectTransform FullBackground(string spriteName)
+    {
+        var background = new GameObject("Background", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+        background.SetParent(root, false);
+        background.anchorMin = Vector2.zero;
+        background.anchorMax = Vector2.one;
+        background.offsetMin = Vector2.zero;
+        background.offsetMax = Vector2.zero;
+        var image = background.GetComponent<Image>();
+        image.sprite = Sprite("backgrounds/png/" + spriteName);
+        image.color = Color.white;
+        image.raycastTarget = false;
+        return background;
+    }
+
+    TMP_Text Text(RectTransform parent, string name, string text, float fontSize, TextAlignmentOptions alignment,
+        Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPosition, Vector2 sizeDelta, Color? color = null)
+    {
+        var labelObject = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
+        var label = labelObject.GetComponent<RectTransform>();
+        label.SetParent(parent, false);
+        label.anchorMin = anchorMin;
+        label.anchorMax = anchorMax;
+        label.pivot = new Vector2(.5f, .5f);
+        label.anchoredPosition = anchoredPosition;
+        label.sizeDelta = sizeDelta;
+        var tmp = labelObject.GetComponent<TextMeshProUGUI>();
+        tmp.text = text;
+        tmp.font = font;
+        tmp.fontSize = fontSize;
+        tmp.alignment = alignment;
+        tmp.color = color ?? TextColor;
+        tmp.enableWordWrapping = false;
+        tmp.raycastTarget = false;
+        return tmp;
+    }
+
+    sealed class UIButtonFeedback : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
+        IPointerDownHandler, IPointerUpHandler
+    {
+        Vector3 targetScale = Vector3.one;
+        RectTransform rect;
+        Image image;
+        Button button;
+        bool hovered;
+
+        public void Configure(RectTransform target, Image targetImage, Button targetButton)
+        {
+            rect = target;
+            image = targetImage;
+            button = targetButton;
+        }
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            if (!button || !button.interactable) return;
+            hovered = true;
+            targetScale = Vector3.one * 1.05f;
+            if (AudioManager.I) AudioManager.I.Play2D("button_hover");
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            hovered = false;
+            targetScale = Vector3.one;
+        }
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (!button || !button.interactable) return;
+            targetScale = Vector3.one * .98f;
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            targetScale = hovered && button && button.interactable
+                ? Vector3.one * 1.05f
+                : Vector3.one;
+        }
+
+        void Update()
+        {
+            if (!rect) return;
+            rect.localScale = Vector3.Lerp(rect.localScale, targetScale,
+                1f - Mathf.Exp(-12f * Time.unscaledDeltaTime));
+        }
+
+        void OnDisable()
+        {
+            hovered = false;
+            targetScale = Vector3.one;
+            if (rect) rect.localScale = Vector3.one;
+        }
+    }
+
+    Button CreateButton(RectTransform parent, string name, string label, Vector2 anchoredPosition,
+        Vector2 size, Action action, bool danger = false, string iconPath = null)
+    {
+        var buttonObject = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+        var rect = buttonObject.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+        rect.pivot = new Vector2(.5f, .5f);
+        rect.anchoredPosition = anchoredPosition;
+        rect.sizeDelta = size;
+        var image = buttonObject.GetComponent<Image>();
+        image.sprite = Sprite(danger ? "ui/png/btn_danger" : "ui/png/btn_primary_normal");
+        image.type = Image.Type.Sliced;
+        image.raycastTarget = true;
+        var button = buttonObject.GetComponent<Button>();
+        var colors = button.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = danger ? new Color(1f, .72f, .76f) : new Color(.82f, 1f, 1f);
+        colors.pressedColor = danger ? new Color(.8f, .18f, .24f) : new Color(.48f, 1f, .94f);
+        colors.disabledColor = new Color(.28f, .34f, .38f, 1f);
+        colors.colorMultiplier = 1f;
+        button.colors = colors;
+        button.targetGraphic = image;
+
+        var state = button.spriteState;
+        state.highlightedSprite = Sprite("ui/png/btn_primary_hover");
+        state.pressedSprite = Sprite("ui/png/btn_primary_pressed");
+        state.disabledSprite = Sprite("ui/png/btn_primary_disabled");
+        button.spriteState = state;
+        if (action != null) button.onClick.AddListener(() => { PlayClick(); action(); });
+        var feedback = buttonObject.AddComponent<UIButtonFeedback>();
+        feedback.Configure(rect, image, button);
+
+        var text = Text(rect, name + " Text", label, size.y >= 70 ? 28 : 22,
+            TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        if (!string.IsNullOrEmpty(iconPath))
+        {
+            var textRect = text.rectTransform;
+            textRect.anchoredPosition = new Vector2(20, 0);
+            textRect.sizeDelta = new Vector2(-48, 0);
+
+            var iconObject = new GameObject(name + " Icon", typeof(RectTransform), typeof(Image));
+            var iconRect = iconObject.GetComponent<RectTransform>();
+            iconRect.SetParent(rect, false);
+            iconRect.anchorMin = iconRect.anchorMax = new Vector2(0, .5f);
+            iconRect.pivot = new Vector2(.5f, .5f);
+            iconRect.anchoredPosition = new Vector2(34, 0);
+            iconRect.sizeDelta = new Vector2(32, 32);
+            var icon = iconObject.GetComponent<Image>();
+            icon.sprite = Sprite(iconPath);
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+        }
+        return button;
+    }
+
+    void PlayClick()
+    {
+        if (AudioManager.I) AudioManager.I.Play2D("button_click");
+    }
+
+    void Rebuild()
+    {
+        var game = GameManager.I;
+        if (!game) return;
+        if (fighterScroll) savedScroll = fighterScroll.verticalNormalizedPosition;
+        fighterScroll = null;
+        Clear();
+        lastSelectionRevision = game.SelectionRevision;
+        lastState = game.Current;
+        lastPaused = game.Paused;
+        // 戰鬥畫面用 Expand，任何長寬比下面板都不會超過畫面的 18% x 20%
+        bool inCombat = !game.Paused && (game.Current == GameManager.State.Countdown ||
+            game.Current == GameManager.State.Playing);
+        canvas.GetComponent<CanvasScaler>().screenMatchMode = inCombat
+            ? CanvasScaler.ScreenMatchMode.Expand
+            : CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        if (game.Current == GameManager.State.Over)
+        {
+            DrawResult(game);
+            return;
+        }
+        if (game.Paused)
+        {
+            DrawPause(game);
+            return;
+        }
+
+        switch (game.Current)
+        {
+            case GameManager.State.MainMenu:
+                DrawMainMenu(game);
+                break;
+            case GameManager.State.Instructions:
+                DrawInstructions(game);
+                break;
+            case GameManager.State.Settings:
+                DrawSettings(game);
+                break;
+            case GameManager.State.Difficulty:
+                DrawDifficulty(game);
+                break;
+            case GameManager.State.AircraftSelect:
+                DrawHangar(game);
+                break;
+            case GameManager.State.Loadout:
+                DrawWeapons(game);
+                break;
+            case GameManager.State.Countdown:
+            case GameManager.State.Playing:
+                DrawCombat(game);
+                break;
+        }
+    }
+
+    void DrawMainMenu(GameManager game)
+    {
+        FullBackground("bg_menu");
+        Text(root, "Title", "Warplanes and Thunder", 44, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(500, 70), Cyan);
+        Text(root, "Subtitle", "ORIGINAL 3D AIR COMBAT", 18, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 884), new Vector2(500, 40), TextColor);
+
+        var buttons = new Vector2(660, -150);
+        CreateButton(root, "Start", "開始遊戲", buttons, new Vector2(360, 80),
+            () => game.Navigate(GameManager.State.Difficulty), iconPath: "icons/png/ic_play");
+        CreateButton(root, "Controls", "操作說明", new Vector2(buttons.x, buttons.y - 92),
+            new Vector2(360, 80), () => game.Navigate(GameManager.State.Instructions),
+            iconPath: "icons/png/ic_help");
+        CreateButton(root, "Settings", "設定", new Vector2(buttons.x, buttons.y - 184),
+            new Vector2(360, 80), () => { settingsFromPause = false; game.Navigate(GameManager.State.Settings); },
+            iconPath: "icons/png/ic_settings");
+        CreateButton(root, "Exit", "離開遊戲", new Vector2(buttons.x, buttons.y - 276),
+            new Vector2(360, 80), () => Application.Quit(), true, "icons/png/ic_exit");
+    }
+
+    void DrawInstructions(GameManager game)
+    {
+        FullBackground("bg_panel_aux");
+        Text(root, "PageTitle", "操作說明", 44, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(500, 70), Cyan);
+
+        var panel = Panel("Controls Panel", Sprite("ui/png/panel_large"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(880, 620));
+        string[] lines =
+        {
+            "W / S　俯仰",
+            "A / D　滾轉",
+            "Q / E　偏航",
+            "左 Shift / Left Ctrl　加速 / 減速",
+            "滑鼠　調整視角",
+            "滑鼠左鍵　機砲",
+            "滑鼠右鍵 / Space　導彈（需完成鎖定）",
+            "1 / 2　切換機砲 / 導彈",
+            "C　釋放誘導彈",
+            "Esc　暫停"
+        };
+        for (int i = 0; i < lines.Length; i++)
+        {
+            Text(panel, "Control " + i, lines[i], 24, TextAlignmentOptions.MidlineLeft,
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, 210 - i * 48), new Vector2(720, 40),
+                i % 2 == 0 ? TextColor : Cyan);
+        }
+        CreateButton(root, "Back", "返回", new Vector2(0, -450),
+            new Vector2(360, 80), () =>
+            {
+                if (pausedInstructions)
+                {
+                    pausedInstructions = false;
+                    game.Navigate(GameManager.State.Playing);
+                    game.SetPaused(true);
+                }
+                else
+                {
+                    game.Navigate(GameManager.State.MainMenu);
+                }
+            }, iconPath: "icons/png/ic_back");
+    }
+
+    void DrawSettings(GameManager game)
+    {
+        FullBackground("bg_panel_aux");
+        Text(root, "PageTitle", "設定", 44, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(500, 70), Cyan);
+        var panel = Panel("Settings Panel", Sprite("ui/png/panel_large"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(760, 620));
+
+        CreateSlider(panel, "音樂音量", musicVolume, 0, 1, value =>
+        {
+            musicVolume = value;
+            if (AudioManager.I) AudioManager.I.SetVolumes(musicVolume, sfxVolume);
+        }, new Vector2(0, 190));
+        CreateSlider(panel, "音效音量", sfxVolume, 0, 1, value =>
+        {
+            sfxVolume = value;
+            if (AudioManager.I) AudioManager.I.SetVolumes(musicVolume, sfxVolume);
+        }, new Vector2(0, 85));
+        CreateSlider(panel, "滑鼠靈敏度", mouseSensitivity, .02f, .4f, value =>
+        {
+            mouseSensitivity = value;
+            if (Camera.main && Camera.main.GetComponent<CameraController>())
+                Camera.main.GetComponent<CameraController>().sensitivity = value;
+        }, new Vector2(0, -20));
+
+        CreateButton(panel, "Resolution", $"解析度　{resolutions[resolutionIndex]}×{resolutions[resolutionIndex] * 9 / 16}",
+            new Vector2(0, -125), new Vector2(500, 76), () =>
+            {
+                resolutionIndex = (resolutionIndex + 1) % resolutions.Length;
+                Screen.SetResolution(resolutions[resolutionIndex], resolutions[resolutionIndex] * 9 / 16, Screen.fullScreen);
+            });
+        CreateButton(panel, "Fullscreen", Screen.fullScreen ? "切換視窗模式" : "切換全螢幕",
+            new Vector2(0, -215), new Vector2(500, 76), () => Screen.fullScreen = !Screen.fullScreen);
+        CreateButton(root, "SaveBack", "儲存並返回", new Vector2(0, -300),
+            new Vector2(360, 80), SaveAndReturn, iconPath: "icons/png/ic_back");
+    }
+
+    void CreateSlider(RectTransform parent, string label, float value, float min, float max,
+        Action<float> changed, Vector2 position)
+    {
+        Text(parent, label + "Label", label, 22, TextAlignmentOptions.MidlineLeft,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(-100, position.y + 32), new Vector2(300, 40));
+        var sliderObject = new GameObject(label + "Slider", typeof(RectTransform), typeof(Slider),
+            typeof(Image));
+        var rect = sliderObject.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = new Vector2(400, 16);
+        var track = rect.GetComponent<Image>();
+        track.sprite = Sprite("ui/png/slider_track");
+        track.type = Image.Type.Sliced;
+        var slider = rect.GetComponent<Slider>();
+        slider.minValue = min;
+        slider.maxValue = max;
+        slider.value = value;
+        slider.targetGraphic = track;
+        slider.onValueChanged.AddListener(v => changed(v));
+
+        var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+        var fillRect = fill.GetComponent<RectTransform>();
+        fillRect.SetParent(rect, false);
+        fillRect.anchorMin = Vector2.zero;
+        fillRect.anchorMax = Vector2.one;
+        fillRect.offsetMin = Vector2.zero;
+        fillRect.offsetMax = Vector2.zero;
+        fill.GetComponent<Image>().sprite = Sprite("ui/png/slider_fill");
+
+        var handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+        var handleRect = handle.GetComponent<RectTransform>();
+        handleRect.SetParent(rect, false);
+        handleRect.anchorMin = handleRect.anchorMax = new Vector2(.5f, .5f);
+        handleRect.sizeDelta = new Vector2(40, 40);
+        handle.GetComponent<Image>().sprite = Sprite("ui/png/slider_knob");
+        slider.handleRect = handleRect;
+        slider.fillRect = fillRect;
+    }
+
+    void SaveAndReturn()
+    {
+        PlayerPrefs.SetFloat("MusicVolume", musicVolume);
+        PlayerPrefs.SetFloat("SfxVolume", sfxVolume);
+        PlayerPrefs.SetFloat("MouseSensitivity", mouseSensitivity);
+        PlayerPrefs.SetInt("ResolutionIndex", resolutionIndex);
+        PlayerPrefs.Save();
+        if (Camera.main && Camera.main.GetComponent<CameraController>())
+            Camera.main.GetComponent<CameraController>().sensitivity = mouseSensitivity;
+        if (settingsFromPause)
+        {
+            GameManager.I.Navigate(GameManager.State.Playing);
+            GameManager.I.SetPaused(true);
+        }
+        else
+        {
+            GameManager.I.Navigate(GameManager.State.MainMenu);
+        }
+    }
+
+    void DrawDifficulty(GameManager game)
+    {
+        FullBackground("bg_panel_aux");
+        Text(root, "PageTitle", "選擇難度", 44, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(500, 70), Cyan);
+        for (int i = 0; i < GameRules.Difficulties.Length; i++)
+        {
+            int index = i;
+            var spec = GameRules.Difficulties[i];
+            var card = Panel(spec.Name + " Card",
+                i == 2 ? Sprite("ui/png/panel_info") : Sprite("ui/png/panel_info"),
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2((i - 1) * 520, 0), new Vector2(420, 520));
+            Text(card, "Name", spec.Name, 36, TextAlignmentOptions.Center,
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, 150), new Vector2(340, 60),
+                i == 2 ? Red : i == 0 ? Green : Cyan);
+            Text(card, "Detail", $"敵方傷害 {spec.EnemyDamage:0.0}×\n敵方準度 {spec.EnemyAccuracy:0.0}×\n導彈間隔 {spec.MissileInterval:0} 秒",
+                22, TextAlignmentOptions.Center,
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, 20), new Vector2(340, 180));
+            CreateButton(card, "Select", "選擇",
+                new Vector2(0, -180), new Vector2(260, 76), () => game.SelectDifficulty(index));
+        }
+        CreateButton(root, "Back", "返回主選單", new Vector2(-720, -450),
+            new Vector2(300, 80), () => game.Navigate(GameManager.State.MainMenu),
+            iconPath: "icons/png/ic_back");
+    }
+
+    void DrawHangar(GameManager game)
+    {
+        if (!game.HasCompleteFighterCatalog)
+        {
+            DrawLegacyHangar(game);
+            return;
+        }
+
+        FighterData aircraft = game.SelectedFighter;
+        if (aircraft == null) return;
+        FullBackground("bg_hangar");
+        Text(root, "PageTitle", "選擇戰機", 42, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(262, 1018), new Vector2(460, 64), Cyan);
+
+        var countries = Panel("Countries", Sprite("ui/png/panel_info"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(-800, -15), new Vector2(250, 800));
+        var fighterList = Panel("Fighter List Panel", Sprite("ui/png/panel_info"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(-365, -15), new Vector2(560, 800));
+        var details = Panel("Fighter Details", Sprite("ui/png/panel_info"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(435, -15), new Vector2(980, 800));
+
+        Text(countries, "Country Title", "國家／地區", 25, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 330), new Vector2(220, 52), Cyan);
+        string[] factions = { "US", "CN", "RU", "EU" };
+        string[] factionNames = { "美國", "中國", "俄羅斯", "歐洲" };
+        float[] factionY = { 225, 105, -15, -135 };
+        for (int i = 0; i < factions.Length; i++)
+        {
+            string faction = factions[i];
+            int count = 0;
+            foreach (FighterData fighter in game.Fighters)
+                if (fighter.Faction == faction) count++;
+            Button country = CreateButton(countries, "Faction " + faction,
+                factionNames[i] + "\n" + count + " 架", new Vector2(0, factionY[i]),
+                new Vector2(210, 88), () =>
+                {
+                    FighterData first = Array.Find(game.Fighters, fighter => fighter.Faction == faction);
+                    if (first) game.SelectAircraftById(first.Id);
+                });
+            country.GetComponent<Image>().color = aircraft.Faction == faction
+                ? new Color(.65f, 1f, .96f) : Color.white;
+        }
+
+        Text(fighterList, "Fighter List Title", factionNames[Array.IndexOf(factions, aircraft.Faction)] + "　戰機清單", 25,
+            TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 330), new Vector2(520, 52), Cyan);
+        var scrollObject = new GameObject("Fighter Scroll", typeof(RectTransform),
+            typeof(Image), typeof(ScrollRect), typeof(RectMask2D));
+        var scrollRect = scrollObject.GetComponent<RectTransform>();
+        scrollRect.SetParent(fighterList, false);
+        scrollRect.anchorMin = Vector2.zero;
+        scrollRect.anchorMax = Vector2.one;
+        scrollRect.offsetMin = new Vector2(12, 12);
+        scrollRect.offsetMax = new Vector2(-12, -68);
+        var scrollImage = scrollObject.GetComponent<Image>();
+        scrollImage.color = new Color(0, 0, 0, .01f);
+        scrollImage.raycastTarget = true;
+        var scroll = scrollObject.GetComponent<ScrollRect>();
+        scroll.horizontal = false;
+        scroll.vertical = true;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 45;
+
+        var content = new GameObject("Fighter List Content", typeof(RectTransform),
+            typeof(VerticalLayoutGroup), typeof(ContentSizeFitter)).GetComponent<RectTransform>();
+        content.SetParent(scrollRect, false);
+        content.anchorMin = new Vector2(0, 1);
+        content.anchorMax = new Vector2(1, 1);
+        content.pivot = new Vector2(.5f, 1);
+        content.offsetMin = content.offsetMax = Vector2.zero;
+        var layout = content.GetComponent<VerticalLayoutGroup>();
+        layout.padding = new RectOffset(4, 4, 4, 4);
+        layout.spacing = 10;
+        layout.childAlignment = TextAnchor.UpperCenter;
+        layout.childControlWidth = true;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+        content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        scroll.content = content;
+        scroll.viewport = scrollRect;
+        FighterPreviewController previewController = game.GetComponent<FighterPreviewController>();
+        if (previewController) previewController.PrepareSelectionPreview();
+        foreach (FighterData fighter in game.Fighters)
+            if (fighter.Faction == aircraft.Faction)
+                AddFighterCard(content, fighter, aircraft.Id, game, previewController);
+        // 同一國家內切換戰機時保留捲動位置
+        LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+        scroll.verticalNormalizedPosition = scrollFaction == aircraft.Faction ? savedScroll : 1;
+        scrollFaction = aircraft.Faction;
+        fighterScroll = scroll;
+
+        Text(details, "Selected Aircraft Name", aircraft.DisplayName, 34,
+            TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 340), new Vector2(900, 54), TextColor);
+        var previewImageObject = new GameObject("Selected Fighter Preview",
+            typeof(RectTransform), typeof(RawImage));
+        var previewRect = previewImageObject.GetComponent<RectTransform>();
+        previewRect.SetParent(details, false);
+        previewRect.anchorMin = previewRect.anchorMax = new Vector2(.5f, .5f);
+        previewRect.pivot = new Vector2(.5f, .5f);
+        previewRect.anchoredPosition = new Vector2(-230, 70);
+        previewRect.sizeDelta = new Vector2(460, 310);
+        var previewImage = previewImageObject.GetComponent<RawImage>();
+        previewImage.texture = previewController ? previewController.Texture : null;
+        previewImage.raycastTarget = false;
+        if (!aircraft.ModelPrefab)
+            Text(details, "Missing Aircraft Model", "等待模型資源",
+                24, TextAlignmentOptions.Center, new Vector2(.5f, .5f),
+                new Vector2(.5f, .5f), new Vector2(-230, 70), new Vector2(440, 80), Red);
+
+        string[] weaponNames = aircraft.Missiles ?? Array.Empty<string>();
+        string info = $"國家：{aircraft.Country}\n世代：{aircraft.Generation}\n類別：{aircraft.Role}\n" +
+            $"最大速度：{aircraft.Speed}　機動性：{aircraft.Agility}　耐久度：{aircraft.Durability}\n" +
+            $"雷達：{aircraft.Radar}\n鎖定距離：{aircraft.LockDistanceKm} km　同時鎖定：{aircraft.LockTargets}\n" +
+            $"最大掛載：{aircraft.PayloadLimit:N0} kg\n導彈：{string.Join("、", weaponNames)}\n機砲：{aircraft.GunName}";
+        TMP_Text detailsText = Text(details, "Aircraft Stats", info, 19,
+            TextAlignmentOptions.TopLeft, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(235, 55), new Vector2(450, 500), TextColor);
+        detailsText.enableWordWrapping = true;
+        detailsText.overflowMode = TextOverflowModes.Overflow;
+
+        if (aircraft.Id == "F14")
+        {
+            string wingState = previewController && previewController.F14WingsSwept ? "後掠" : "展開";
+            Button wingButton = CreateButton(details, "F14 Wing Toggle",
+                "F-14 機翼：" + wingState + "（切換）",
+                new Vector2(-230, -140), new Vector2(430, 68), () =>
+                {
+                    if (previewController && previewController.ToggleF14Wings()) Rebuild();
+                });
+            wingButton.interactable = previewController && previewController.CanToggleF14Wings;
+        }
+        CreateButton(details, "Loadout", "掛載設定", new Vector2(-230, -320),
+            new Vector2(360, 76), () => game.GoToLoadout(), iconPath: "icons/png/ic_settings");
+        Button launch = CreateButton(details, "Launch", "出擊", new Vector2(230, -320),
+            new Vector2(360, 76), () => game.StartNewGame(aircraft.Id),
+            iconPath: "icons/png/ic_play");
+        launch.interactable = game.LoadoutValid && aircraft.ModelPrefab;
+        CreateButton(root, "Back", "返回難度", new Vector2(-800, -450),
+            new Vector2(250, 72), () => game.Navigate(GameManager.State.Difficulty),
+            iconPath: "icons/png/ic_back");
+    }
+
+    void DrawLegacyHangar(GameManager game)
+    {
+        FullBackground("bg_hangar");
+        FighterData aircraft = game.SelectedFighter;
+        if (aircraft == null) return;
+        Text(root, "AircraftName", aircraft.DisplayName, 36, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(422, 946), new Vector2(700, 70), TextColor);
+
+        var preview = Panel("3D Preview", null,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(-250, 20), new Vector2(840, 620));
+        var previewController = game.GetComponent<FighterPreviewController>();
+        if (previewController && previewController.Texture)
+        {
+            var raw = new GameObject("Preview Render", typeof(RectTransform), typeof(RawImage));
+            var rect = raw.GetComponent<RectTransform>();
+            rect.SetParent(preview, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            var rawImage = raw.GetComponent<RawImage>();
+            rawImage.texture = previewController.Texture;
+            rawImage.raycastTarget = false;
+        }
+        CreateButton(root, "Previous Aircraft", "◀", new Vector2(-600, 20),
+            new Vector2(88, 88), () => game.SelectAircraftRelative(-1), iconPath: null);
+        CreateButton(root, "Next Aircraft", "▶", new Vector2(600, 20),
+            new Vector2(88, 88), () => game.SelectAircraftRelative(1), iconPath: null);
+
+        var info = Panel("Aircraft Info", Sprite("ui/png/panel_info"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(620, 20), new Vector2(420, 620));
+        string[] data =
+        {
+            $"生命　{aircraft.MaxHP:0}",
+            $"最高速度　{aircraft.MaxSpeed:0} m/s",
+            $"滾轉　{aircraft.RollSpeed:0}°/s",
+            $"俯仰　{aircraft.PitchSpeed:0}°/s",
+            $"掛載上限　{aircraft.PayloadLimit:0} kg"
+        };
+        for (int i = 0; i < data.Length; i++)
+            Text(info, "Stat " + i, data[i], 24, TextAlignmentOptions.MidlineLeft,
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, 180 - i * 70), new Vector2(340, 50));
+        CreateButton(info, "Loadout", "選擇掛載武器", new Vector2(0, -235),
+            new Vector2(340, 76), () => game.Navigate(GameManager.State.Loadout));
+
+        for (int i = 0; i < game.Fighters.Length; i++)
+        {
+            int index = i;
+            float x = 170 + i * 158;
+            var tab = CreateButton(root, "Tab " + i, (i + 1).ToString("00"),
+                new Vector2(x - 960, -460), new Vector2(140, 88),
+                () => game.SelectAircraft(index));
+            var tabImage = tab.GetComponent<Image>();
+            tabImage.sprite = i == game.AircraftIndex
+                ? Sprite("ui/png/tab_aircraft_selected")
+                : Sprite("ui/png/tab_aircraft_normal");
+            tabImage.type = Image.Type.Sliced;
+        }
+        CreateButton(root, "Back", "返回難度", new Vector2(-760, -340),
+            new Vector2(320, 76), () => game.Navigate(GameManager.State.Difficulty),
+            iconPath: "icons/png/ic_back");
+    }
+
+    void AddFighterCard(RectTransform parent, FighterData fighter, string selectedId,
+        GameManager game, FighterPreviewController previewController)
+    {
+        Button button = CreateButton(parent, "Fighter " + fighter.Id, "",
+            Vector2.zero, new Vector2(0, 104),
+            () => game.SelectAircraftById(fighter.Id));
+        RectTransform rect = button.GetComponent<RectTransform>();
+        LayoutElement element = button.gameObject.AddComponent<LayoutElement>();
+        element.preferredHeight = 104;
+        Image image = button.GetComponent<Image>();
+        image.color = fighter.Id == selectedId ? new Color(.65f, 1f, .96f) : Color.white;
+
+        var thumbnailObject = new GameObject("Thumbnail", typeof(RectTransform), typeof(RawImage));
+        RectTransform thumbnailRect = thumbnailObject.GetComponent<RectTransform>();
+        thumbnailRect.SetParent(rect, false);
+        thumbnailRect.anchorMin = thumbnailRect.anchorMax = new Vector2(0, .5f);
+        thumbnailRect.pivot = new Vector2(0, .5f);
+        thumbnailRect.anchoredPosition = new Vector2(10, 0);
+        thumbnailRect.sizeDelta = new Vector2(142, 84);
+        RawImage thumbnail = thumbnailObject.GetComponent<RawImage>();
+        thumbnail.texture = previewController ? previewController.GetThumbnail(fighter) : null;
+        thumbnail.raycastTarget = false;
+        thumbnail.enabled = thumbnail.texture; // 沒有模型時不顯示白色方塊
+
+        Text(rect, "Fighter Name", fighter.DisplayName, 21, TextAlignmentOptions.MidlineLeft,
+            new Vector2(0, .5f), new Vector2(1, .5f),
+            new Vector2(72, 19), new Vector2(-180, 34), TextColor);
+        Text(rect, "Fighter Subtitle", fighter.Generation + "・" + fighter.Role, 16,
+            TextAlignmentOptions.MidlineLeft, new Vector2(0, .5f), new Vector2(1, .5f),
+            new Vector2(72, -20), new Vector2(-180, 30), TextColor);
+    }
+
+    void DrawWeapons(GameManager game)
+    {
+        FullBackground("bg_hangar");
+        FighterData aircraft = game.SelectedFighter;
+        if (aircraft == null) return;
+        Text(root, "PageTitle", "武器配置", 44, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(500, 70), Cyan);
+        Text(root, "Aircraft", aircraft.DisplayName, 26, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 870), new Vector2(500, 50), TextColor);
+
+        var gun = Panel("Gun Panel", Sprite("ui/png/panel_info"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(-360, 20), new Vector2(620, 560));
+        Text(gun, "GunTitle", "機砲", 30, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 210), new Vector2(400, 50), Cyan);
+        CreateWeaponSelector(gun, GameRules.Guns[game.GunIndex].Name,
+            () => game.SetGunRelative(-1),
+            () => game.SetGunRelative(1),
+            new Vector2(0, 100));
+        CreateStatusIconInside(gun, "Gun Icon", "icons/png/ic_gun",
+            new Vector2(0, 155), new Vector2(72, 72));
+        var gunSpec = GameRules.Guns[game.GunIndex];
+        Text(gun, "GunData", $"傷害　{gunSpec.Damage:0}\n射速　{gunSpec.FireRate:0}/s\n重量　{gunSpec.Weight:0} kg\n彈藥　{gunSpec.Ammo}",
+            22, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, -60), new Vector2(480, 220));
+
+        var missile = Panel("Missile Panel", Sprite("ui/png/panel_info"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(360, 20), new Vector2(620, 560));
+        Text(missile, "MissileTitle", "導彈", 30, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 210), new Vector2(400, 50), Cyan);
+        CreateWeaponSelector(missile, GameRules.Missiles[game.MissileIndex].Name,
+            () => game.SetMissileRelative(-1),
+            () => game.SetMissileRelative(1),
+            new Vector2(0, 100));
+        CreateStatusIconInside(missile, "Missile Icon", "icons/png/ic_missile",
+            new Vector2(0, 155), new Vector2(72, 72));
+        var missileSpec = GameRules.Missiles[game.MissileIndex];
+        Text(missile, "MissileData", $"數量　{game.MissileCount}/{missileSpec.Maximum}\n命中率　{missileSpec.HitChance * 100:0}%\n傷害　{missileSpec.Damage:0}\n單枚重量　{missileSpec.Weight:0} kg",
+            22, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, -60), new Vector2(480, 220));
+        var minus = CreateButton(missile, "Minus", "−", new Vector2(-190, -195),
+            new Vector2(80, 80), () => game.ChangeMissileCount(-1));
+        var plus = CreateButton(missile, "Plus", "＋", new Vector2(190, -195),
+            new Vector2(80, 80), () => game.ChangeMissileCount(1));
+        minus.interactable = game.MissileCount > 0;
+        plus.interactable = game.MissileCount < GameRules.Missiles[game.MissileIndex].Maximum &&
+            GameRules.LoadoutWeight(game.GunIndex, game.MissileIndex, game.MissileCount + 1) <= aircraft.PayloadLimit;
+
+        Color weightColor = game.LoadoutValid ? Green : Red;
+        Text(root, "Weight", $"目前重量　{game.SelectedLoadoutWeight:0} / {aircraft.PayloadLimit:0} kg",
+            28, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, -360), new Vector2(700, 50), weightColor);
+        var weightBar = new GameObject("Weight Bar", typeof(RectTransform), typeof(Image));
+        var weightRect = weightBar.GetComponent<RectTransform>();
+        weightRect.SetParent(root, false);
+        weightRect.anchorMin = weightRect.anchorMax = new Vector2(.5f, .5f);
+        weightRect.pivot = new Vector2(.5f, .5f);
+        weightRect.anchoredPosition = new Vector2(0, -410);
+        weightRect.sizeDelta = new Vector2(700, 18);
+        var weightImage = weightBar.GetComponent<Image>();
+        weightImage.sprite = Sprite("ui/png/slider_track");
+        weightImage.type = Image.Type.Sliced;
+        weightImage.raycastTarget = false;
+        var weightFillObject = new GameObject("Weight Fill", typeof(RectTransform), typeof(Image));
+        var weightFillRect = weightFillObject.GetComponent<RectTransform>();
+        weightFillRect.SetParent(weightRect, false);
+        weightFillRect.anchorMin = Vector2.zero;
+        weightFillRect.anchorMax = Vector2.one;
+        weightFillRect.offsetMin = Vector2.zero;
+        weightFillRect.offsetMax = Vector2.zero;
+        var weightFill = weightFillObject.GetComponent<Image>();
+        weightFill.sprite = Sprite("ui/png/slider_fill");
+        weightFill.type = Image.Type.Filled;
+        weightFill.fillMethod = Image.FillMethod.Horizontal;
+        weightFill.fillAmount = Mathf.Clamp01(game.SelectedLoadoutWeight / Mathf.Max(aircraft.PayloadLimit, 1));
+        weightFill.color = weightColor;
+        weightFill.raycastTarget = false;
+        var launch = CreateButton(root, "Launch", "起飛",
+            new Vector2(220, -450), new Vector2(360, 80), () => game.StartNewGame(),
+            iconPath: "icons/png/ic_play");
+        launch.interactable = game.LoadoutValid && aircraft.ModelPrefab;
+        if (!aircraft.ModelPrefab)
+            Text(root, "Missing Model Hint", "等待模型資源，尚無法起飛", 24, TextAlignmentOptions.Center,
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, 340), new Vector2(700, 50), Red);
+        CreateButton(root, "Back", "返回機庫", new Vector2(-220, -450),
+            new Vector2(360, 80), () => game.Navigate(GameManager.State.AircraftSelect),
+            iconPath: "icons/png/ic_back");
+    }
+
+    void CreateWeaponSelector(RectTransform parent, string name, Action previous, Action next, Vector2 position)
+    {
+        CreateButton(parent, "Previous", "◀", new Vector2(position.x - 230, position.y),
+            new Vector2(80, 80), previous);
+        Text(parent, "WeaponName", name, 26, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            position, new Vector2(340, 50), TextColor);
+        CreateButton(parent, "Next", "▶", new Vector2(position.x + 230, position.y),
+            new Vector2(80, 80), next);
+    }
+
+    void DrawPause(GameManager game)
+    {
+        FullBackground("bg_battle");
+        var dim = new GameObject("Pause Dim", typeof(RectTransform), typeof(Image));
+        var dimRect = dim.GetComponent<RectTransform>();
+        dimRect.SetParent(root, false);
+        dimRect.anchorMin = Vector2.zero;
+        dimRect.anchorMax = Vector2.one;
+        dimRect.offsetMin = Vector2.zero;
+        dimRect.offsetMax = Vector2.zero;
+        dim.GetComponent<Image>().color = new Color(.01f, .04f, .08f, .78f);
+
+        var panel = Panel("Pause Panel", Sprite("ui/png/window_dialog"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 0), new Vector2(560, 620));
+        Text(panel, "Pause Title", "暫停", 36, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 230), new Vector2(400, 60), Cyan);
+        CreateButton(panel, "Resume", "繼續", new Vector2(0, 120),
+            new Vector2(360, 80), () => game.SetPaused(false));
+        CreateButton(panel, "Restart", "重新開始", new Vector2(0, 20),
+            new Vector2(360, 80), () => game.Restart());
+        CreateButton(panel, "Pause Settings", "設定", new Vector2(0, -80),
+            new Vector2(360, 80), () =>
+            {
+                settingsFromPause = true;
+                game.Navigate(GameManager.State.Settings);
+            });
+        CreateButton(panel, "Pause Controls", "操作說明", new Vector2(0, -180),
+            new Vector2(360, 80), () =>
+            {
+                pausedInstructions = true;
+                game.Navigate(GameManager.State.Instructions);
+            });
+        CreateButton(panel, "Pause Menu", "返回主頁", new Vector2(0, -280),
+            new Vector2(360, 80), () => game.ReturnToMenu(), true);
+    }
+
+    void DrawResult(GameManager game)
+    {
+        FighterData resultFighter = Array.Find(game.Fighters,
+            fighter => fighter.Id == game.BattleFighterId);
+        FullBackground(game.Won ? "bg_result_win" : "bg_result_lose");
+        var chevron = Sprite(game.Won ? "ui/png/chevron_bar_win" : "ui/png/chevron_bar_lose");
+        Text(root, "Result", game.Won ? "YOU WIN" : "YOU LOSE", 72,
+            TextAlignmentOptions.Right,
+            new Vector2(1, 1), new Vector2(1, 1),
+            new Vector2(-420, -120), new Vector2(700, 100),
+            game.Won ? Amber : Red);
+
+        var stats = Panel("Result Stats", chevron,
+            new Vector2(1, .5f), new Vector2(1, .5f),
+            new Vector2(-360, 20), new Vector2(560, 420));
+        RectTransform modelPanel = Panel("Result Fighter Preview", null,
+            new Vector2(.25f, .55f), new Vector2(.25f, .55f),
+            Vector2.zero, new Vector2(680, 460));
+        var modelImageObject = new GameObject("Result Fighter Model",
+            typeof(RectTransform), typeof(RawImage));
+        RectTransform modelImageRect = modelImageObject.GetComponent<RectTransform>();
+        modelImageRect.SetParent(modelPanel, false);
+        modelImageRect.anchorMin = Vector2.zero;
+        modelImageRect.anchorMax = Vector2.one;
+        modelImageRect.offsetMin = new Vector2(8, 8);
+        modelImageRect.offsetMax = new Vector2(-8, -8);
+        // Panel() 沒有 sprite 時會填深色底，結算畫面不需要
+        modelPanel.GetComponent<Image>().enabled = false;
+        RawImage modelImage = modelImageObject.GetComponent<RawImage>();
+        FighterPreviewController previewController = game.GetComponent<FighterPreviewController>();
+        modelImage.texture = previewController ? previewController.Texture : null;
+        modelImage.raycastTarget = false;
+        if (!resultFighter || !resultFighter.ModelPrefab)
+            Text(modelPanel, "Missing Fighter Model", "找不到所選戰機模型",
+                24, TextAlignmentOptions.Center, Vector2.zero, Vector2.one,
+                Vector2.zero, Vector2.zero, Red);
+
+        float gunAccuracy = game.GunShotsFired > 0
+            ? (float)game.GunHits / game.GunShotsFired * 100f : 0f;
+        float missileAccuracy = game.MissileShotsFired > 0
+            ? (float)game.MissileHits / game.MissileShotsFired * 100f : 0f;
+        string[] labels =
+        {
+            $"戰鬥耗時　{FormatTime(game.BattleDuration)}",
+            $"機砲命中率　{gunAccuracy:0.0}%",
+            $"導彈命中率　{missileAccuracy:0.0}%",
+            $"誘導彈閃避　{game.CountermeasureEvades} 次"
+        };
+        for (int i = 0; i < labels.Length; i++)
+            Text(stats, "Result Stat " + i, labels[i], 24, TextAlignmentOptions.Left,
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(20, 120 - i * 90), new Vector2(440, 60), TextColor);
+
+        Text(root, "Result Aircraft", resultFighter ? resultFighter.DisplayName : "",
+            30, TextAlignmentOptions.Center,
+            new Vector2(.5f, 0), new Vector2(.5f, 0),
+            new Vector2(-350, 250), new Vector2(500, 60), TextColor);
+        CreateButton(root, "Replay", "再次戰鬥", new Vector2(-700, -450),
+            new Vector2(360, 80), () => game.Restart(), iconPath: "icons/png/ic_retry");
+        CreateButton(root, "Result Menu", "返回主頁", new Vector2(-320, -450),
+            new Vector2(360, 80), () => game.ReturnToMenu(), iconPath: "icons/png/ic_home");
+    }
+
+    string FormatTime(float seconds)
+    {
+        int minutes = Mathf.FloorToInt(seconds / 60f);
+        int remainder = Mathf.FloorToInt(seconds % 60f);
+        return $"{minutes:00}:{remainder:00}";
+    }
+
+    // 以畫面角落或邊緣為基準的半透明科技風面板
+    RectTransform HudPanel(string name, Vector2 anchor, Vector2 position, Vector2 size)
+    {
+        var panel = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+        panel.SetParent(root, false);
+        panel.anchorMin = panel.anchorMax = panel.pivot = anchor;
+        panel.anchoredPosition = position;
+        panel.sizeDelta = size;
+        var image = panel.GetComponent<Image>();
+        image.color = HudFill;
+        image.raycastTarget = false;
+        Border(panel, new Vector2(0, 1), Vector2.one, new Vector2(0, 2));
+        Border(panel, Vector2.zero, new Vector2(1, 0), new Vector2(0, 2));
+        Border(panel, Vector2.zero, new Vector2(0, 1), new Vector2(2, 0));
+        Border(panel, new Vector2(1, 0), Vector2.one, new Vector2(2, 0));
+        return panel;
+    }
+
+    void Border(RectTransform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 size)
+    {
+        var line = new GameObject("Border", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+        line.SetParent(parent, false);
+        line.anchorMin = anchorMin;
+        line.anchorMax = anchorMax;
+        line.pivot = (anchorMin + anchorMax) * .5f;
+        line.anchoredPosition = Vector2.zero;
+        line.sizeDelta = size;
+        var image = line.GetComponent<Image>();
+        image.color = HudBorder;
+        image.raycastTarget = false;
+    }
+
+    RingGraphic CreateRing(RectTransform parent, string name, float radius, Color color)
+    {
+        var ring = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer)).AddComponent<RingGraphic>();
+        ring.rectTransform.SetParent(parent, false);
+        ring.color = color;
+        ring.raycastTarget = false;
+        ring.SetRadius(radius);
+        return ring;
+    }
+
+    TMP_Text HudText(RectTransform parent, string name, float fontSize, Vector2 position, Vector2 size,
+        Color color, TextAlignmentOptions alignment = TextAlignmentOptions.Left)
+    {
+        var center = new Vector2(.5f, .5f);
+        return Text(parent, name, "", fontSize, alignment, center, center, position, size, color);
+    }
+
+    void DrawCombat(GameManager game)
+    {
+        previousPlayerHp = game.Player ? game.Player.GetComponent<HealthSystem>().HP : -1f;
+
+        // 左上：生命、機砲熱量、飛行數據
+        var left = HudPanel("Player Status", new Vector2(0, 1), new Vector2(16, -16), new Vector2(345, 216));
+        CreateStatusIconInside(left, "Player HP Icon", "icons/png/ic_hp",
+            new Vector2(-147, 89), new Vector2(22, 22));
+        HudText(left, "PlayerName", 18, new Vector2(10, 89), new Vector2(270, 24), Cyan).text = "我方戰機";
+        playerHpText = HudText(left, "Player HP", 16, new Vector2(0, 65), new Vector2(313, 22), TextColor);
+        playerHpSegments.Clear();
+        CreateSegmentedBar(left, "Player HP Segments", "status/png/bar_fill_hp",
+            new Vector2(0, 46), new Vector2(313, 11), playerHpSegments);
+        heatText = HudText(left, "HeatLabel", 16, new Vector2(0, 22), new Vector2(313, 22), Amber);
+        heatSegments.Clear();
+        CreateSegmentedBar(left, "Heat Segments", "status/png/bar_fill_heat",
+            new Vector2(0, 3), new Vector2(313, 11), heatSegments);
+        flightText = HudText(left, "Flight Data", 17, new Vector2(0, -52), new Vector2(313, 80), TextColor);
+
+        // 右上：雷達
+        var radar = HudPanel("Radar", Vector2.one, new Vector2(-16, -16), new Vector2(216, 216));
+        CreateRing(radar, "Radar Outer", 77, HudBorder);
+        CreateRing(radar, "Radar Inner", 39, HudBorder);
+        string[] compassPoints = { "N", "E", "S", "W" };
+        radarCompassLabels = new RectTransform[compassPoints.Length];
+        for (int i = 0; i < compassPoints.Length; i++)
+        {
+            TMP_Text label = HudText(radar, "Compass " + compassPoints[i], 14, Vector2.zero,
+                new Vector2(20, 20), Cyan, TextAlignmentOptions.Center);
+            label.text = compassPoints[i];
+            radarCompassLabels[i] = label.rectTransform;
+        }
+        CreateStatusIconInside(radar, "Radar Player", "status/png/radar_player",
+            Vector2.zero, new Vector2(16, 16));
+        radarEnemyMarker = CreateStatusIconInside(radar, "Radar Enemy", "icons/png/ic_enemy",
+            Vector2.zero, new Vector2(22, 22));
+        radarEnemyMarker.gameObject.SetActive(false);
+
+        // 敵機資料固定在雷達下方，畫面中央保持淨空
+        enemyInfoPanel = HudPanel("Enemy Target Data", Vector2.one, new Vector2(-16, -244),
+            new Vector2(216, 140));
+        enemyNameText = HudText(enemyInfoPanel, "Enemy Name", 15, new Vector2(0, 52), new Vector2(196, 22), Red);
+        enemyDistanceText = HudText(enemyInfoPanel, "Enemy Distance", 14, new Vector2(0, 30),
+            new Vector2(196, 20), TextColor);
+        enemyHpText = HudText(enemyInfoPanel, "Enemy HP", 14, new Vector2(0, 9), new Vector2(196, 20), TextColor);
+        enemyHpFill = CreateCombatBar(enemyInfoPanel, "Enemy HP Bar",
+            new Vector2(-98, -8), new Vector2(196, 7), Green);
+        enemyLockText = HudText(enemyInfoPanel, "Enemy Lock", 14, new Vector2(0, -30),
+            new Vector2(196, 20), Cyan);
+        enemyLockFill = CreateCombatBar(enemyInfoPanel, "Enemy Lock Bar",
+            new Vector2(-98, -48), new Vector2(196, 7), Cyan);
+        enemyInfoPanel.gameObject.SetActive(false);
+
+        // 右下：武器
+        var right = HudPanel("Weapon Status", new Vector2(1, 0), new Vector2(-16, 16), new Vector2(330, 165));
+        CreateStatusIconInside(right, "Weapon Icon", "icons/png/ic_missile",
+            new Vector2(-138, 52), new Vector2(30, 30));
+        weaponText = HudText(right, "Weapon Status", 16, new Vector2(20, 14), new Vector2(260, 112), TextColor);
+        countermeasureText = HudText(right, "Countermeasure Status", 15, new Vector2(0, -62),
+            new Vector2(300, 24), Amber, TextAlignmentOptions.Right);
+
+        // 中央：準星、鎖定圈（提前量與鎖定標記跟著目標）
+        lockRing = CreateRing(root, "Lock Ring", 100, HudBorder);
+        lockRing.gameObject.SetActive(false);
+        reticle = CreateStatusIcon("Reticle", "status/png/reticle_gun", Vector2.zero, new Vector2(96, 96));
+        leadMarker = CreateStatusIcon("Lead Marker", "status/png/marker_lead", Vector2.zero, new Vector2(48, 48));
+        leadMarker.gameObject.SetActive(false);
+        lockMarker = CreateStatusIcon("Lock Marker", "status/png/lock_searching", Vector2.zero, new Vector2(96, 96));
+        lockMarker.gameObject.SetActive(false);
+        enemyDirectionIndicator = CreateStatusIcon("Enemy Direction", "icons/png/ic_turn",
+            Vector2.zero, new Vector2(54, 54));
+        enemyDirectionIndicator.gameObject.SetActive(false);
+
+        countdownText = Text(root, "Countdown", "", 72, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 80), new Vector2(300, 120), TextColor);
+        var top = new Vector2(.5f, 1);
+        hitText = Text(root, "Hit Prompt", "", 24, TextAlignmentOptions.Center,
+            top, top, new Vector2(0, -230), new Vector2(345, 40), Amber);
+
+        // 中上：警告
+        warningSlots.Clear();
+        for (int i = 0; i < 4; i++)
+        {
+            var rect = HudPanel("Warning " + i, top, new Vector2(0, -16 - i * 46), new Vector2(345, 40));
+            var warningText = Text(rect, "Warning Text " + i, "", 20,
+                TextAlignmentOptions.Center, Vector2.zero, Vector2.one,
+                Vector2.zero, Vector2.zero, TextColor);
+            var icon = CreateStatusIconInside(rect, "Warning Icon " + i, "icons/png/ic_warning",
+                new Vector2(-145, 0), new Vector2(28, 28));
+            warningSlots.Add(new WarningSlot
+            {
+                Root = rect,
+                Text = warningText,
+                Icon = icon.GetComponent<Image>()
+            });
+            rect.gameObject.SetActive(false);
+        }
+
+        lockWarning = new GameObject("Lock Warning", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        var warningRect = lockWarning.rectTransform;
+        warningRect.SetParent(root, false);
+        warningRect.anchorMin = Vector2.zero;
+        warningRect.anchorMax = Vector2.one;
+        warningRect.offsetMin = Vector2.zero;
+        warningRect.offsetMax = Vector2.zero;
+        lockWarning.sprite = Sprite("fx/png/vignette_lock_warning");
+        lockWarning.color = new Color(1f, 1f, 1f, 0f);
+        lockWarning.raycastTarget = false;
+    }
+
+    RectTransform CreateStatusIcon(string name, string spritePath, Vector2 anchoredPosition, Vector2 size)
+    {
+        var icon = new GameObject(name, typeof(RectTransform), typeof(Image));
+        var rect = icon.GetComponent<RectTransform>();
+        rect.SetParent(root, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+        rect.pivot = new Vector2(.5f, .5f);
+        rect.anchoredPosition = anchoredPosition;
+        rect.sizeDelta = size;
+        icon.GetComponent<Image>().sprite = Sprite(spritePath);
+        icon.GetComponent<Image>().preserveAspect = true;
+        icon.GetComponent<Image>().raycastTarget = false;
+        return rect;
+    }
+
+    RectTransform CreateStatusIconInside(RectTransform parent, string name, string spritePath,
+        Vector2 anchoredPosition, Vector2 size)
+    {
+        var icon = new GameObject(name, typeof(RectTransform), typeof(Image));
+        var rect = icon.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+        rect.pivot = new Vector2(.5f, .5f);
+        rect.anchoredPosition = anchoredPosition;
+        rect.sizeDelta = size;
+        var image = icon.GetComponent<Image>();
+        image.sprite = Sprite(spritePath);
+        image.preserveAspect = true;
+        image.raycastTarget = false;
+        return rect;
+    }
+
+    void CreateSegmentedBar(RectTransform parent, string name, string spritePath,
+        Vector2 position, Vector2 size, List<Image> segments)
+    {
+        const int count = 10;
+        float gap = 6f;
+        float segmentWidth = (size.x - gap * (count - 1)) / count;
+        for (int i = 0; i < count; i++)
+        {
+            var segment = new GameObject(name + " " + i, typeof(RectTransform), typeof(Image));
+            var rect = segment.GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+            rect.pivot = new Vector2(.5f, .5f);
+            rect.anchoredPosition = new Vector2(
+                position.x - size.x * .5f + segmentWidth * (.5f + i) + gap * i,
+                position.y);
+            rect.sizeDelta = new Vector2(segmentWidth, size.y);
+            var image = segment.GetComponent<Image>();
+            image.sprite = Sprite(spritePath);
+            image.type = Image.Type.Sliced;
+            image.color = TextColor;
+            image.raycastTarget = false;
+            segments.Add(image);
+        }
+    }
+
+    static void FillSegments(List<Image> segments, float fill, Color active, Color inactive)
+    {
+        float exact = Mathf.Clamp01(fill) * segments.Count;
+        for (int i = 0; i < segments.Count; i++)
+            segments[i].color = i < Mathf.CeilToInt(exact) ? active : inactive;
+    }
+
+    Image CreateFilledBar(RectTransform parent, string name, string spritePath, Vector2 position, Vector2 size)
+    {
+        var bar = new GameObject(name, typeof(RectTransform), typeof(Image));
+        var rect = bar.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(0, 1);
+        rect.pivot = new Vector2(0, .5f);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        var image = bar.GetComponent<Image>();
+        image.sprite = Sprite(spritePath);
+        image.type = Image.Type.Filled;
+        image.fillMethod = Image.FillMethod.Horizontal;
+        image.fillOrigin = 0;
+        image.fillAmount = 1f;
+        image.raycastTarget = false;
+        return image;
+    }
+
+    Image CreateCombatBar(RectTransform parent, string name, Vector2 position, Vector2 size, Color color)
+    {
+        var trackObject = new GameObject(name + " Track", typeof(RectTransform), typeof(Image));
+        var trackRect = trackObject.GetComponent<RectTransform>();
+        trackRect.SetParent(parent, false);
+        trackRect.anchorMin = trackRect.anchorMax = new Vector2(.5f, .5f);
+        trackRect.pivot = new Vector2(0, .5f);
+        trackRect.anchoredPosition = position;
+        trackRect.sizeDelta = size;
+        var trackImage = trackObject.GetComponent<Image>();
+        trackImage.sprite = Sprite("status/png/progress_fill");
+        trackImage.color = BarTrack;
+        trackImage.raycastTarget = false;
+
+        var fillObject = new GameObject(name, typeof(RectTransform), typeof(Image));
+        var fillRect = fillObject.GetComponent<RectTransform>();
+        fillRect.SetParent(parent, false);
+        fillRect.anchorMin = fillRect.anchorMax = new Vector2(.5f, .5f);
+        fillRect.pivot = new Vector2(0, .5f);
+        fillRect.anchoredPosition = position;
+        fillRect.sizeDelta = size;
+        var fillImage = fillObject.GetComponent<Image>();
+        fillImage.sprite = Sprite("status/png/progress_fill");
+        fillImage.type = Image.Type.Filled;
+        fillImage.fillMethod = Image.FillMethod.Horizontal;
+        fillImage.fillOrigin = 0;
+        fillImage.fillAmount = 0;
+        fillImage.color = color;
+        fillImage.raycastTarget = false;
+        return fillImage;
+    }
+
+    bool ProjectWorld(Vector3 world, out Vector2 local)
+    {
+        local = Vector2.zero;
+        if (!Camera.main) return false;
+        Vector3 screen = Camera.main.WorldToScreenPoint(world);
+        if (screen.z <= 0) return false;
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(root, screen, null, out local);
+        return screen.x >= 0 && screen.x <= Screen.width && screen.y >= 0 && screen.y <= Screen.height;
+    }
+
+    void RefreshCombat(GameManager game)
+    {
+        if (!game.Player || !game.Enemy) return;
+        var player = game.Player;
+        var enemy = game.Enemy;
+        var playerHealth = player.GetComponent<HealthSystem>();
+        var enemyHealth = enemy.GetComponent<HealthSystem>();
+        var aircraft = player.GetComponent<AircraftController>();
+        if (!playerHealth || !enemyHealth || !aircraft) return;
+
+        float hpRatio = Mathf.Clamp01(playerHealth.HP / Mathf.Max(playerHealth.Max, 1));
+        playerHpText.text = $"生命　{playerHealth.HP:0} / {playerHealth.Max:0}";
+        FillSegments(playerHpSegments, hpRatio, hpRatio < .3f ? Red : Green,
+            BarTrack);
+
+        float enemyHpRatio = Mathf.Clamp01(enemyHealth.HP / Mathf.Max(enemyHealth.Max, 1));
+        enemyHpText.text = $"生命　{enemyHealth.HP:0}";
+        enemyHpFill.fillAmount = enemyHpRatio;
+        enemyHpFill.color = Red;
+        FillSegments(heatSegments, player.Heat,
+            player.Overheated ? Red : player.Heat > .7f ? Amber : Cyan,
+            BarTrack);
+        heatText.text = $"機砲熱量　{player.Heat * 100:0}%";
+        heatText.color = player.Overheated ? Red : player.Heat > .7f ? Amber : Cyan;
+
+        flightText.text =
+            $"油門　{Mathf.Clamp01((aircraft.throttle + 1f) * .5f) * 100:0}%\n" +
+            $"速度　{aircraft.Speed * 3.6f:0} km/h\n" +
+            $"高度　{player.transform.position.y:0} m";
+
+        var countermeasure = player.GetComponent<CountermeasureController>();
+        string weaponName = player.missileSelected ? player.Missile.Name : player.Gun.Name;
+        weaponText.text =
+            $"目前武器　{weaponName}\n" +
+            $"機砲彈藥　{player.Ammo}/{player.MaximumAmmo}\n" +
+            $"AIM-9　{player.missiles}";
+        if (player.Reload > 0)
+            weaponText.text += $"\n導彈裝填　{player.Reload:0.0}s";
+        if (countermeasure)
+            countermeasureText.text = $"誘導彈　{countermeasure.Remaining}/{CountermeasureController.Capacity}";
+        else
+            countermeasureText.text = "";
+
+        // 鎖定圈：半徑依實際鎖定半角（含難度倍率）換算
+        Camera view = Camera.main;
+        if (view && ProjectWorld(player.transform.position + player.transform.forward * player.lockRange,
+            out Vector2 ringCenter))
+        {
+            float radius = Screen.height * .5f * Mathf.Tan(player.EffectiveLockAngle * Mathf.Deg2Rad) /
+                Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad);
+            lockRing.gameObject.SetActive(true);
+            lockRing.rectTransform.anchoredPosition = ringCenter;
+            lockRing.SetRadius(radius / canvas.scaleFactor);
+        }
+        else lockRing.gameObject.SetActive(false);
+
+        if (ProjectWorld(player.transform.position + player.transform.forward * 400, out Vector2 aimPoint))
+        {
+            reticle.gameObject.SetActive(true);
+            reticle.anchoredPosition = aimPoint;
+        }
+        else reticle.gameObject.SetActive(false);
+
+        Vector2 enemyPoint = Vector2.zero;
+        bool enemyVisible = !enemyHealth.Dead && ProjectWorld(enemy.transform.position, out enemyPoint);
+        enemyNameText.text = game.EnemyFighter
+            ? game.EnemyFighter.DisplayName
+            : "敵方戰機";
+        if (enemyVisible)
+        {
+            lockMarker.gameObject.SetActive(true);
+            lockMarker.anchoredPosition = enemyPoint;
+            lockMarker.GetComponent<Image>().sprite = player.Locked
+                ? Sprite("status/png/lock_done")
+                : Sprite("status/png/lock_searching");
+            enemyDirectionIndicator.gameObject.SetActive(false);
+        }
+        else
+        {
+            lockMarker.gameObject.SetActive(false);
+            if (!enemyHealth.Dead && Camera.main)
+            {
+                Vector3 screen = Camera.main.WorldToScreenPoint(enemy.transform.position);
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(root, screen, null, out Vector2 local);
+                local.x = Mathf.Clamp(local.x, -root.rect.width * .5f + 36f, root.rect.width * .5f - 36f);
+                local.y = Mathf.Clamp(local.y, -root.rect.height * .5f + 36f, root.rect.height * .5f - 36f);
+                enemyDirectionIndicator.anchoredPosition = local;
+                enemyDirectionIndicator.gameObject.SetActive(true);
+                float angle = Mathf.Atan2(local.y, local.x) * Mathf.Rad2Deg;
+                enemyDirectionIndicator.localRotation = Quaternion.Euler(0, 0, angle - 90);
+            }
+            else enemyDirectionIndicator.gameObject.SetActive(false);
+        }
+
+        enemyInfoPanel.gameObject.SetActive(!enemyHealth.Dead);
+
+        float distance = Vector3.Distance(player.transform.position, enemy.transform.position);
+        enemyDistanceText.text = $"距離　{distance:0} m";
+        enemyLockText.text = $"鎖定進度　{player.Lock * 100:0}%";
+        enemyLockFill.fillAmount = Mathf.Clamp01(player.Lock);
+        if (radarEnemyMarker)
+        {
+            Vector3 relative = Quaternion.Inverse(player.transform.rotation) *
+                (enemy.transform.position - player.transform.position);
+            Vector2 radarPoint = new Vector2(relative.x, relative.z);
+            float radarRadius = 77f;
+            if (radarPoint.sqrMagnitude > radarRadius * radarRadius)
+                radarPoint = radarPoint.normalized * radarRadius;
+            radarEnemyMarker.anchoredPosition = radarPoint;
+            radarEnemyMarker.gameObject.SetActive(!enemyHealth.Dead);
+            Vector3[] compassDirections =
+                { Vector3.forward, Vector3.right, Vector3.back, Vector3.left };
+            for (int i = 0; i < radarCompassLabels.Length; i++)
+            {
+                Vector3 relativeDirection = Quaternion.Inverse(player.transform.rotation) *
+                    compassDirections[i];
+                Vector2 compassPoint = new Vector2(relativeDirection.x, relativeDirection.z).normalized;
+                radarCompassLabels[i].anchoredPosition = compassPoint * 92f;
+            }
+        }
+
+        if (player.Locked && !player.missileSelected)
+        {
+            var targetAircraft = enemy.GetComponent<AircraftController>();
+            Vector3 toEnemy = enemy.transform.position - player.transform.position;
+            float flightTime = toEnemy.magnitude / Mathf.Max(player.Gun.Speed, 1);
+            Vector3 lead = enemy.transform.position + targetAircraft.Velocity * flightTime;
+            if (ProjectWorld(lead, out Vector2 leadPoint))
+            {
+                leadMarker.gameObject.SetActive(true);
+                leadMarker.anchoredPosition = leadPoint;
+            }
+            else leadMarker.gameObject.SetActive(false);
+        }
+        else leadMarker.gameObject.SetActive(false);
+
+        bool incoming = false;
+        foreach (MissileController missile in MissileController.Active)
+        {
+            if (missile && missile.Target == playerHealth)
+            {
+                incoming = true;
+                break;
+            }
+        }
+        bool enemyLocked = enemy.Locked;
+        bool attacked = previousPlayerHp > 0 && playerHealth.HP + .01f < previousPlayerHp;
+        previousPlayerHp = playerHealth.HP;
+        bool outOfRange = distance > player.lockRange;
+
+        var warnings = new List<(string text, Color color)>();
+        if (incoming) warnings.Add(("導彈來襲", Red));
+        if (enemyLocked) warnings.Add(("被敵機鎖定", Red));
+        if (attacked) warnings.Add(("受到攻擊", Red));
+        if (outOfRange) warnings.Add(("超出鎖定範圍", Amber));
+        for (int i = 0; i < warningSlots.Count; i++)
+        {
+            var slot = warningSlots[i];
+            bool active = i < warnings.Count;
+            slot.Root.gameObject.SetActive(active);
+            if (!active) continue;
+            var warning = warnings[i];
+            slot.Text.text = warning.text;
+            slot.Text.color = warning.color;
+            slot.Icon.color = warning.color;
+        }
+
+        if (lockWarning)
+        {
+            float pulse = (Mathf.Sin(Time.unscaledTime * Mathf.PI * 2f) + 1f) * .5f;
+            lockWarning.color = incoming || enemyLocked
+                ? new Color(1f, 1f, 1f, .12f + pulse * .28f)
+                : new Color(1f, 1f, 1f, 0f);
+        }
+        hitText.text = Time.time - player.LastHit < .8f && player.LastHit > 0
+            ? "命中"
+            : "";
+        countdownText.text = game.Current == GameManager.State.Countdown
+            ? Mathf.CeilToInt(game.Countdown).ToString()
+            : "";
+    }
+}

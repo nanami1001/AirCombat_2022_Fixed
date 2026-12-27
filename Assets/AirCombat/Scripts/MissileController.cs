@@ -8,6 +8,7 @@ public class MissileController : MonoBehaviour
     public HealthSystem Target { get; private set; }
     static GameObject aim9Prefab;
     static Material trailMaterial;
+    static Material smokeMaterial;
     WeaponController owner;
     float hitChance = .7f;
 
@@ -28,10 +29,22 @@ public class MissileController : MonoBehaviour
         trail.startWidth = 1.2f;
         trail.endWidth = .1f;
         trail.minVertexDistance = .5f;
-        if (!trailMaterial) trailMaterial = new Material(Shader.Find("Sprites/Default"));
-        trail.sharedMaterial = trailMaterial;
+        Texture2D contrail = Resources.Load<Texture2D>("VFX/contrail_tile");
+        if (contrail) trail.textureMode = LineTextureMode.Tile;
+        if (!trailMaterial)
+        {
+            Shader trailShader = Shader.Find("Sprites/Default");
+            if (trailShader)
+            {
+                trailMaterial = new Material(trailShader);
+                if (contrail) trailMaterial.mainTexture = contrail;
+            }
+            else Debug.LogError("Cannot create missile trail material: Sprites/Default shader is missing.");
+        }
+        if (trailMaterial) trail.sharedMaterial = trailMaterial;
         trail.startColor = Color.white;
         trail.endColor = new Color(1, 1, 1, 0);
+        AttachSmoke(trailObject.transform);
         var m = root.AddComponent<MissileController>();
         m.owner = from;
         m.Target = from.target;
@@ -39,6 +52,55 @@ public class MissileController : MonoBehaviour
         m.turnRate = spec.TurnRate;
         m.damage = spec.Damage * damageScale;
         m.hitChance = chance;
+    }
+
+    static void AttachSmoke(Transform anchor)
+    {
+        if (PlayerPrefs.GetInt("VaporFx", 1) == 0) return;
+        Texture2D texture = Resources.Load<Texture2D>("VFX/smoke_puff_4x4");
+        Shader shader = Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+        if (!texture || !shader)
+        {
+            Debug.LogError("Missile smoke is unavailable: VFX texture or Built-in particle shader is missing.");
+            return;
+        }
+        if (!smokeMaterial)
+        {
+            smokeMaterial = Resources.Load<Material>("VFX/Materials/smoke_puff_4x4");
+            if (!smokeMaterial)
+            {
+                smokeMaterial = new Material(shader);
+                smokeMaterial.mainTexture = texture;
+            }
+        }
+        var smokeObject = new GameObject("Missile Smoke");
+        smokeObject.transform.SetParent(anchor, false);
+        smokeObject.transform.localRotation = Quaternion.Euler(-90, 0, 0);
+        ParticleSystem particles = smokeObject.AddComponent<ParticleSystem>();
+        var main = particles.main;
+        main.loop = true;
+        main.playOnAwake = false;
+        main.startLifetime = 1.2f;
+        main.startSpeed = 1.5f;
+        main.startSize = 1.6f;
+        main.startColor = new Color(.72f, .74f, .76f, .65f);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        var emission = particles.emission;
+        emission.rateOverTime = 6 + Mathf.Clamp(PlayerPrefs.GetInt("SmokeQuality", 1), 0, 2) * 8;
+        var shape = particles.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.radius = .15f;
+        shape.angle = 12;
+        var sheet = particles.textureSheetAnimation;
+        sheet.enabled = true;
+        sheet.mode = ParticleSystemAnimationMode.Grid;
+        sheet.numTilesX = 4;
+        sheet.numTilesY = 4;
+        sheet.animation = ParticleSystemAnimationType.WholeSheet;
+        var renderer = particles.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.sharedMaterial = smokeMaterial;
+        particles.Play();
     }
 
     static void AlignAIM9Visual(GameObject model)
@@ -92,7 +154,9 @@ public class MissileController : MonoBehaviour
         float t = Mathf.Clamp01(Vector3.Dot(Target.transform.position - start, step) / Mathf.Max(step.sqrMagnitude, .0001f));
         if (Vector3.Distance(start + step * t, Target.transform.position) < fuseRadius)
         {
-            Effect.Burst(Target.transform.position, 14);
+            Vector3 impactPosition = Target.transform.position;
+            Effect.SmallExplosion(impactPosition, 4f);
+            Sfx.PlayAt("explosion_small", impactPosition);
             float chance = hitChance;
             EnemyAI evasiveTarget = Target.GetComponent<EnemyAI>();
             if (evasiveTarget && evasiveTarget.IsEvading) chance = Mathf.Max(0, chance - .2f);
@@ -100,7 +164,6 @@ public class MissileController : MonoBehaviour
             {
                 Target.Damage(damage);
                 GameManager.I.RecordMissileHit(owner);
-                Sfx.PlayAt("explosion_small", Target.transform.position);
             }
             Destroy(gameObject);
         }

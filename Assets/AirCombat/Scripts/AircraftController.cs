@@ -7,6 +7,7 @@ public class AircraftController : MonoBehaviour
     public float pitchRate = 70, rollRate = 120, yawRate = 30, bankTurnRate = 35, autoLevel = 1.5f;
     public float ManeuverabilityMultiplier { get; set; } = 1;
     public float Speed { get; private set; } = 90;
+    public float TargetSpeed { get; private set; } = 90;
     public bool OutOfBounds { get; private set; }
     public float LoadRatio { get; private set; }
     public Vector3 Velocity => transform.forward * Speed;
@@ -25,7 +26,15 @@ public class AircraftController : MonoBehaviour
         rollRate = spec.RollSpeed;
         pitchRate = spec.PitchSpeed;
         Speed = Mathf.Min(90, maxSpeed);
+        TargetSpeed = Speed;
         ConfigureVisuals(spec);
+    }
+
+    public void AdjustSpeed(float direction)
+    {
+        if (Mathf.Approximately(direction, 0)) return;
+        float increment = Mathf.Max(maxSpeed * .05f, 4f);
+        TargetSpeed = Mathf.Clamp(TargetSpeed + Mathf.Sign(direction) * increment, minSpeed, maxSpeed);
     }
 
     void ConfigureVisuals(FighterData spec)
@@ -68,11 +77,15 @@ public class AircraftController : MonoBehaviour
         float dt = Time.deltaTime;
         WeaponController weapons = GetComponent<WeaponController>();
         LoadRatio = weapons ? weapons.LoadRatio : 0;
-        float agility = Mathf.Max(.1f, 1 - .35f * LoadRatio);
-        float accelerationScale = Mathf.Max(.1f, 1 - .25f * LoadRatio);
-        float speedScale = Mathf.Max(.1f, 1 - .15f * LoadRatio);
+        float normalizedLoad = Mathf.Clamp01(LoadRatio);
+        float agility = 1 - .35f * normalizedLoad;
+        float accelerationScale = 1 - .25f * normalizedLoad;
+        float speedScale = 1 - .25f * normalizedLoad;
         float effectiveMaxSpeed = maxSpeed * speedScale;
-        Speed = Mathf.Clamp(Speed + throttle * acceleration * accelerationScale * dt, minSpeed, effectiveMaxSpeed);
+        float effectiveMinSpeed = Mathf.Min(minSpeed, effectiveMaxSpeed);
+        TargetSpeed = Mathf.Clamp(TargetSpeed + throttle * acceleration * accelerationScale * dt,
+            effectiveMinSpeed, effectiveMaxSpeed);
+        Speed = Mathf.MoveTowards(Speed, TargetSpeed, acceleration * accelerationScale * dt);
 
         Vector3 flat = new Vector3(transform.position.x, 0, transform.position.z);
         OutOfBounds = flat.magnitude > GameManager.ArenaRadius || transform.position.y < 60 || transform.position.y > 1200;

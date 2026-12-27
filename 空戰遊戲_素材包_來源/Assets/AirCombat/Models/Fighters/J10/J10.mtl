@@ -1,0 +1,36 @@
+newmtl J10_body
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd J10_Albedo.png
+
+newmtl J10_glass
+Kd 0.070 0.110 0.130
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl J10_metal
+Kd 0.220 0.220 0.230
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl J10_dark
+Kd 0.050 0.050 0.060
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl J10_store
+Kd 0.740 0.750 0.740
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+

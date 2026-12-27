@@ -1,0 +1,45 @@
+newmtl LEX
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd FA18_Albedo.png
+
+newmtl Wing
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd FA18_Albedo.png
+
+newmtl body
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd FA18_Albedo.png
+
+newmtl dark
+Kd 0.090 0.090 0.100
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl engine
+Kd 0.220 0.220 0.230
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl glass
+Kd 0.070 0.110 0.130
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+

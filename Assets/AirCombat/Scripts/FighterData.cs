@@ -34,6 +34,7 @@ public sealed class FighterData : ScriptableObject
     public bool HasCatalogData => !string.IsNullOrEmpty(Faction);
 
     public Quaternion ModelCorrection => HasCatalogData
-        ? Quaternion.Inverse(Quaternion.LookRotation(ModelForward, ModelUp))
+        ? Quaternion.Euler(0, ModelForwardYaw, 0) *
+            Quaternion.Inverse(Quaternion.LookRotation(ModelForward, ModelUp))
         : AircraftSpecs.ModelRotation(Id);
 }

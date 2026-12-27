@@ -1,0 +1,17 @@
+{
+  "masterVolume": 1,
+  "musicVolume": 1,
+  "sfxVolume": 1,
+  "fullscreen": true,
+  "resolution": "1920x1080",
+  "quality": "medium",
+  "smokeQuality": "medium",
+  "mouseSensitivity": 1,
+  "invertY": false,
+  "hudScale": 1,
+  "subtitles": true,
+  "colorAssist": false,
+  "afterburnerFx": true,
+  "vaporFx": true,
+  "dynamicLights": true
+}

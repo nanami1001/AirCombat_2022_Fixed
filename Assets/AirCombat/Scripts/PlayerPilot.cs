@@ -20,6 +20,8 @@ public class PlayerPilot : MonoBehaviour
         craft.roll = Axis(kb.aKey.isPressed, kb.dKey.isPressed);
         craft.yaw = Axis(kb.eKey.isPressed, kb.qKey.isPressed);
         craft.throttle = Axis(kb.leftShiftKey.isPressed, kb.leftCtrlKey.isPressed);
+        float wheel = mouse.scroll.ReadValue().y;
+        if (Mathf.Abs(wheel) > .01f) craft.AdjustSpeed(wheel);
 
         if (kb.digit1Key.wasPressedThisFrame) weapons.missileSelected = false;
         if (kb.digit2Key.wasPressedThisFrame) weapons.missileSelected = true;

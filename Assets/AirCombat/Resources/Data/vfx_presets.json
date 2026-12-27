@@ -1,0 +1,51 @@
+{
+  "note": "建議起始值，需在 Unity 內調整",
+  "low": {
+    "maxParticles": 300,
+    "smokeLifetime": 1.5,
+    "cullDistance": 600,
+    "emissionScale": 0.4,
+    "wingtipVortex": false,
+    "heatDistortion": false
+  },
+  "medium": {
+    "maxParticles": 800,
+    "smokeLifetime": 2.5,
+    "cullDistance": 1200,
+    "emissionScale": 0.7,
+    "wingtipVortex": true,
+    "heatDistortion": false
+  },
+  "high": {
+    "maxParticles": 2000,
+    "smokeLifetime": 4,
+    "cullDistance": 2000,
+    "emissionScale": 1,
+    "wingtipVortex": true,
+    "heatDistortion": true
+  },
+  "damageSmoke": [
+    {
+      "hpBelow": 0.7,
+      "color": "#B4B4B4",
+      "rate": 8
+    },
+    {
+      "hpBelow": 0.45,
+      "color": "#5A5A5A",
+      "rate": 18
+    },
+    {
+      "hpBelow": 0.2,
+      "color": "#262626",
+      "rate": 30,
+      "fire": true
+    }
+  ],
+  "destructionSeconds": {
+    "flash": 0.1,
+    "explosion": 1.2,
+    "smoke": 1.5,
+    "fadeOut": 0.5
+  }
+}

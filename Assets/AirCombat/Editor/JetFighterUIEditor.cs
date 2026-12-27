@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using TMPro;
 using UnityEditor;
@@ -9,6 +7,7 @@ public static class JetFighterUIEditor
 {
     const string NotoSansTcSourcePath = "Assets/JetFighterUI/Fonts/NotoSansTC.ttf";
     const string NotoSansTcOutputPath = "Assets/JetFighterUI/Resources/JetFighterUI/Fonts/NotoSansTC SDF Runtime.asset";
+    const string SpriteRoot = "Assets/JetFighterUI/Resources/JetFighterUI";
 
     [InitializeOnLoadMethod]
     static void EnsureNotoSansTcFont()
@@ -19,51 +18,84 @@ public static class JetFighterUIEditor
             if (!File.Exists(Path.Combine(projectRoot, NotoSansTcOutputPath)))
                 CreateNotoSansTcFont();
         };
+        EditorApplication.delayCall += EnsureUiSpritesImported;
+    }
+
+    static void EnsureUiSpritesImported()
+    {
+        if (!AssetDatabase.IsValidFolder(SpriteRoot)) return;
+        string[] slicedNames =
+        {
+            "dropdown_bg", "input_field", "focus_outline", "panel_vs_blue",
+            "panel_vs_red", "scrollbar_track", "scrollbar_handle"
+        };
+        foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { SpriteRoot }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            var texture = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (texture == null) continue;
+            string name = Path.GetFileNameWithoutExtension(path);
+            Vector4 border = ArrayContains(slicedNames, name)
+                ? Vector4.one * (name.StartsWith("scrollbar") ? 10 : 24)
+                : Vector4.zero;
+            if (texture.textureType != TextureImporterType.Sprite ||
+                texture.spriteImportMode != SpriteImportMode.Single ||
+                !texture.alphaIsTransparency || texture.mipmapEnabled || texture.spriteBorder != border)
+            {
+                ImportAssets();
+                return;
+            }
+        }
     }
 
     [MenuItem("Tools/JetFighter UI/匯入素材設定")]
     public static void ImportAssets()
     {
-        string projectRoot = Directory.GetParent(Application.dataPath).FullName;
-        string csvPath = Path.Combine(projectRoot, "..", "JetFighter_UI_Kit", "asset_list.csv");
-
-        if (File.Exists(csvPath))
+        if (!AssetDatabase.IsValidFolder(SpriteRoot))
         {
-            var borders = ReadBorders(csvPath);
-            foreach (var entry in borders)
-            {
-                string[] folders = { "ui", "status", "icons", "decor", "fx", "backgrounds" };
-                foreach (string folder in folders)
-                {
-                    string assetPath = $"Assets/JetFighterUI/{folder}/png/{entry.Key}.png";
-                    var texture = AssetImporter.GetAtPath(assetPath) as TextureImporter;
-                    if (texture == null) continue;
-
-                    texture.textureType = TextureImporterType.Sprite;
-                    texture.spriteImportMode = SpriteImportMode.Single;
-                    texture.spritePixelsPerUnit = 100;
-                    texture.alphaIsTransparency = true;
-                    texture.SaveAndReimport();
-
-                    var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
-                    if (sprite != null)
-                    {
-                        SerializedObject serialized = new SerializedObject(sprite);
-                        SerializedProperty border = serialized.FindProperty("m_RD.m_Border");
-                        if (border != null)
-                        {
-                            border.vector4Value = entry.Value;
-                            serialized.ApplyModifiedPropertiesWithoutUndo();
-                            EditorUtility.SetDirty(sprite);
-                        }
-                    }
-                }
-            }
+            Debug.LogError("找不到 JetFighterUI 資源資料夾：" + SpriteRoot);
+            return;
         }
 
+        string[] slicedNames =
+        {
+            "dropdown_bg", "input_field", "focus_outline", "panel_vs_blue",
+            "panel_vs_red", "scrollbar_track", "scrollbar_handle"
+        };
+        foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { SpriteRoot }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            var texture = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (texture == null)
+            {
+                Debug.LogError("無法設定 UI 素材匯入器：" + path);
+                continue;
+            }
+            bool changed = texture.textureType != TextureImporterType.Sprite ||
+                texture.spriteImportMode != SpriteImportMode.Single ||
+                texture.spritePixelsPerUnit != 100 || !texture.alphaIsTransparency ||
+                texture.mipmapEnabled;
+            string name = Path.GetFileNameWithoutExtension(path);
+            Vector4 border = System.Array.IndexOf(slicedNames, name) >= 0
+                ? Vector4.one * (name.StartsWith("scrollbar") ? 10 : 24)
+                : Vector4.zero;
+            changed |= texture.spriteBorder != border;
+            if (!changed) continue;
+            texture.textureType = TextureImporterType.Sprite;
+            texture.spriteImportMode = SpriteImportMode.Single;
+            texture.spritePixelsPerUnit = 100;
+            texture.alphaIsTransparency = true;
+            texture.mipmapEnabled = false;
+            texture.spriteBorder = border;
+            texture.SaveAndReimport();
+        }
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
+        Debug.Log("JetFighterUI 圖片已設為 Sprite，九宮格素材已設定切片邊界。");
     }
+
+    static bool ArrayContains(string[] values, string value) =>
+        System.Array.IndexOf(values, value) >= 0;
 
     [MenuItem("Tools/JetFighter UI/建立 Noto Sans TC TMP 字型")]
     public static void CreateNotoSansTcFont()
@@ -108,70 +140,4 @@ public static class JetFighterUIEditor
         Debug.Log("已建立 Noto Sans TC TMP 字型：" + NotoSansTcOutputPath);
     }
 
-    static Dictionary<string, Vector4> ReadBorders(string csvPath)
-    {
-        var result = new Dictionary<string, Vector4>();
-        foreach (string line in File.ReadAllLines(csvPath))
-        {
-            if (line.StartsWith("\"ui\"") || line.StartsWith("\"status\"") ||
-                line.StartsWith("\"icons\"") || line.StartsWith("\"decor\"") ||
-                line.StartsWith("\"fx\"") || line.StartsWith("\"backgrounds\""))
-            {
-                var fields = SplitCsvLine(line);
-                if (fields.Count < 6) continue;
-                string borderText = fields[5].Trim().Trim('"');
-                if (borderText.Length == 0) continue;
-
-                Vector4 border = Vector4.zero;
-                if (borderText.StartsWith("left"))
-                {
-                    border.x = ParseCsvNumber(borderText.Substring(4, borderText.IndexOf(',', 4) - 4));
-                    border.z = ParseCsvNumber(borderText.Substring(borderText.LastIndexOf(',') + 1).Replace("right", ""));
-                }
-                else if (borderText.Contains(","))
-                {
-                    string[] parts = borderText.Split(',');
-                    border = new Vector4(
-                        float.Parse(parts[0].Trim(), CultureInfo.InvariantCulture),
-                        float.Parse(parts[0].Trim(), CultureInfo.InvariantCulture),
-                        float.Parse(parts[0].Trim(), CultureInfo.InvariantCulture),
-                        float.Parse(parts[0].Trim(), CultureInfo.InvariantCulture));
-                }
-                else
-                {
-                    float value = ParseCsvNumber(borderText);
-                    border = new Vector4(value, value, value, value);
-                }
-                result[fields[1].Trim().Trim('"')] = border;
-            }
-        }
-        return result;
-    }
-
-    static float ParseCsvNumber(string value)
-    {
-        value = value.Trim().Trim('"').TrimStart('l', 'r', 'i', 'g', 'h', 't');
-        float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed);
-        return parsed;
-    }
-
-    static List<string> SplitCsvLine(string line)
-    {
-        var fields = new List<string>();
-        bool quoted = false;
-        var current = new System.Text.StringBuilder();
-        foreach (char c in line)
-        {
-            if (c == '"' && (current.Length == 0 || current[current.Length - 1] != '\\'))
-                quoted = !quoted;
-            else if (c == ',' && !quoted)
-            {
-                fields.Add(current.ToString());
-                current.Length = 0;
-            }
-            else current.Append(c);
-        }
-        fields.Add(current.ToString());
-        return fields;
-    }
 }

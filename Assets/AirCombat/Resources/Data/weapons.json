@@ -1,0 +1,284 @@
+{
+  "note": "數值沿用 GameRules.cs；真實飛彈名稱與三種遊戲飛彈的對應為建議值",
+  "guns": [
+    {
+      "id": "gun_20",
+      "name": "疾風 20mm",
+      "projectileSpeed": 1000,
+      "fireRate": 20,
+      "damage": 2.5,
+      "range": 550,
+      "lockTime": 0.5,
+      "lockAngle": 12,
+      "overheatSeconds": 3,
+      "weightKg": 250,
+      "ammo": 240
+    },
+    {
+      "id": "gun_25",
+      "name": "制式 25mm",
+      "projectileSpeed": 900,
+      "fireRate": 12,
+      "damage": 4,
+      "range": 650,
+      "lockTime": 0.8,
+      "lockAngle": 9,
+      "overheatSeconds": 4,
+      "weightKg": 350,
+      "ammo": 180
+    },
+    {
+      "id": "gun_30",
+      "name": "破甲 30mm",
+      "projectileSpeed": 750,
+      "fireRate": 6,
+      "damage": 9,
+      "range": 700,
+      "lockTime": 1.2,
+      "lockAngle": 6,
+      "overheatSeconds": 4,
+      "weightKg": 500,
+      "ammo": 120
+    }
+  ],
+  "missiles": [
+    {
+      "id": "msl_s",
+      "name": "蜂刺 S",
+      "hitChance": 0.85,
+      "damage": 25,
+      "speed": 240,
+      "turnRate": 90,
+      "lockTime": 1,
+      "maxCount": 8,
+      "weightKg": 90
+    },
+    {
+      "id": "msl_m",
+      "name": "長矛 M",
+      "hitChance": 0.7,
+      "damage": 40,
+      "speed": 260,
+      "turnRate": 65,
+      "lockTime": 1.5,
+      "maxCount": 6,
+      "weightKg": 160
+    },
+    {
+      "id": "msl_h",
+      "name": "重錘 H",
+      "hitChance": 0.55,
+      "damage": 70,
+      "speed": 200,
+      "turnRate": 45,
+      "lockTime": 2.5,
+      "maxCount": 3,
+      "weightKg": 400
+    }
+  ],
+  "realNameToClass": {
+    "AIM-9": "msl_s",
+    "AIM-9X": "msl_s",
+    "PL-8": "msl_s",
+    "PL-10": "msl_s",
+    "R-73": "msl_s",
+    "R-74M": "msl_s",
+    "IRIS-T": "msl_s",
+    "Magic 2": "msl_s",
+    "MICA IR": "msl_s",
+    "AIM-7": "msl_m",
+    "AIM-120C": "msl_m",
+    "AIM-120D": "msl_m",
+    "PL-12": "msl_m",
+    "PL-15": "msl_m",
+    "R-27": "msl_m",
+    "R-77": "msl_m",
+    "R-77M": "msl_m",
+    "MICA": "msl_m",
+    "MICA EM": "msl_m",
+    "Meteor": "msl_m",
+    "Super 530D": "msl_m",
+    "AIM-54": "msl_h",
+    "R-33": "msl_h",
+    "R-37M": "msl_h"
+  },
+  "compatibility": [
+    {
+      "fighterId": "F4",
+      "gun": "gun_20",
+      "alternateGuns": ["gun_25"],
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "F14",
+      "gun": "gun_20",
+      "missiles": [
+        "msl_s",
+        "msl_m",
+        "msl_h"
+      ]
+    },
+    {
+      "fighterId": "F15",
+      "gun": "gun_20",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "F16",
+      "gun": "gun_20",
+      "alternateGuns": ["gun_25"],
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "FA18E",
+      "gun": "gun_20",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "F22",
+      "gun": "gun_20",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "F35",
+      "gun": "gun_25",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "J10",
+      "gun": "gun_25",
+      "alternateGuns": ["gun_20"],
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "J20",
+      "gun": null,
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "J11",
+      "gun": "gun_30",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "J16",
+      "gun": "gun_30",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "J35",
+      "gun": null,
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "SU27",
+      "gun": "gun_30",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "MIG29",
+      "gun": "gun_30",
+      "alternateGuns": ["gun_25"],
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "MIG31",
+      "gun": "gun_25",
+      "missiles": [
+        "msl_s",
+        "msl_h"
+      ]
+    },
+    {
+      "fighterId": "SU57",
+      "gun": "gun_30",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "SU34",
+      "gun": "gun_30",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "TYPHOON",
+      "gun": "gun_25",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "RAFALE",
+      "gun": "gun_30",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "GRIPEN",
+      "gun": "gun_25",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "M2000",
+      "gun": "gun_30",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    }
+  ],
+  "overload": {
+    "maxSpeedPenalty": 0.25,
+    "maxAgilityPenalty": 0.35
+  }
+}

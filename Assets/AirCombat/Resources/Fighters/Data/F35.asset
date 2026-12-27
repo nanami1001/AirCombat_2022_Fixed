@@ -37,6 +37,6 @@ MonoBehaviour:
   RollSpeed: 102.5
   PitchSpeed: 73.5
   PayloadLimit: 8160
-  ModelForwardYaw: 0
+  ModelForwardYaw: 90
   Description: "\u533F\u8E64\u591A\u7528\u9014\u6230\u9B25\u6A5F"
   SortOrder: 6

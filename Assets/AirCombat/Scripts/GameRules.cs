@@ -3,6 +3,7 @@ using UnityEngine;
 public static class GameRules
 {
     public enum Difficulty { Easy, Normal, Hard }
+    public const float GameplayPayloadLimit = 1000f;
 
     public struct GunSpec
     {
@@ -93,6 +94,8 @@ public static class GameRules
 
     public static float LoadoutWeight(int gun, int missile, int count)
     {
-        return Guns[gun].Weight + Missiles[missile].Weight * count;
+        float gunWeight = gun >= 0 && gun < Guns.Length ? Guns[gun].Weight : 0;
+        if (missile < 0 || missile >= Missiles.Length) return gunWeight;
+        return gunWeight + Missiles[missile].Weight * count;
     }
 }

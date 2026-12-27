@@ -36,7 +36,7 @@ public class ProjectileController : MonoBehaviour
                 Target.Damage(Damage);
                 GameManager.I.RecordGunHit(owner);
                 Sfx.GunHit(targetPosition);
-                Effect.Burst(targetPosition, 3);
+                Effect.SmallExplosion(targetPosition, 2f);
                 Destroy(gameObject);
                 return;
             }
