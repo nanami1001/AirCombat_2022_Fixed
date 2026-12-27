@@ -478,6 +478,7 @@ public class HUDController : MonoBehaviour
             "滑鼠右鍵 / Space　導彈（需完成鎖定）",
             "1 / 2　切換機砲 / 導彈",
             "C　釋放誘導彈",
+            "F-14　Tab 切換機翼（展開較靈活／後掠速度較快）",
             "Esc　暫停"
         };
         for (int i = 0; i < lines.Length; i++)
@@ -884,7 +885,8 @@ public class HUDController : MonoBehaviour
         string info = $"國家：{aircraft.Country}\n世代：{aircraft.Generation}\n類別：{aircraft.Role}\n" +
             $"最大速度：{aircraft.Speed}　機動性：{aircraft.Agility}　耐久度：{aircraft.Durability}\n" +
             $"雷達：{aircraft.Radar}\n鎖定距離：{aircraft.LockDistanceKm} km　同時鎖定：{aircraft.LockTargets}\n" +
-            $"最大掛載：{aircraft.PayloadLimit:N0} kg\n導彈：{string.Join("、", weaponNames)}\n機砲：{aircraft.GunName}";
+            $"最大掛載：{aircraft.PayloadLimit:N0} kg\n誘導彈：{CountermeasureController.CapacityFor(aircraft)} 枚\n" +
+            $"導彈：{string.Join("、", weaponNames)}\n機砲：{aircraft.GunName}";
         TMP_Text detailsText = Text(details, "Aircraft Stats", info, 19,
             TextAlignmentOptions.TopLeft, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
             new Vector2(235, 55), new Vector2(450, 500), TextColor);
@@ -952,7 +954,8 @@ public class HUDController : MonoBehaviour
             $"最高速度　{aircraft.MaxSpeed:0} m/s",
             $"滾轉　{aircraft.RollSpeed:0}°/s",
             $"俯仰　{aircraft.PitchSpeed:0}°/s",
-            $"掛載上限　{aircraft.PayloadLimit:0} kg"
+            $"掛載上限　{aircraft.PayloadLimit:0} kg",
+            $"誘導彈　{CountermeasureController.CapacityFor(aircraft)} 枚"
         };
         for (int i = 0; i < data.Length; i++)
             Text(info, "Stat " + i, data[i], 24, TextAlignmentOptions.MidlineLeft,
@@ -1675,6 +1678,9 @@ public class HUDController : MonoBehaviour
             $"目標速度　{Mathf.Clamp01(aircraft.TargetSpeed / Mathf.Max(aircraft.maxSpeed, 1f)) * 100:0}%\n" +
             $"速度　{aircraft.Speed * 3.6f:0} km/h\n" +
             $"高度　{player.transform.position.y:0} m";
+        F14WingSweep wingSweep = player.GetComponent<F14WingSweep>();
+        if (wingSweep)
+            flightText.text += $"\nF-14 機翼　{(wingSweep.IsSwept ? "後掠" : "展開")}（Tab）";
 
         var countermeasure = player.GetComponent<CountermeasureController>();
         string weaponName = player.missileSelected ? player.Missile.Name : player.Gun.Name;

@@ -16,6 +16,7 @@ public class AircraftController : MonoBehaviour
     [HideInInspector] public float pitch, roll, yaw, throttle; // -1..1
     [HideInInspector] public Vector3? steer;                    // AI 用
     Transform modelRoot;
+    F14WingSweep wingSweep;
     Bounds visualBounds;
 
     public Bounds VisualBounds => visualBounds;
@@ -28,6 +29,9 @@ public class AircraftController : MonoBehaviour
         Speed = Mathf.Min(90, maxSpeed);
         TargetSpeed = Speed;
         ConfigureVisuals(spec);
+        wingSweep = GetComponent<F14WingSweep>();
+        if (spec.Id == "F14" && !wingSweep)
+            wingSweep = gameObject.AddComponent<F14WingSweep>();
     }
 
     public void AdjustSpeed(float direction)
@@ -81,7 +85,10 @@ public class AircraftController : MonoBehaviour
         float agility = 1 - .35f * normalizedLoad;
         float accelerationScale = 1 - .25f * normalizedLoad;
         float speedScale = 1 - .25f * normalizedLoad;
-        float effectiveMaxSpeed = maxSpeed * speedScale;
+        float sweep = wingSweep ? wingSweep.SweepRatio : 1f;
+        float wingSpeedScale = wingSweep ? Mathf.Lerp(.85f, 1.12f, sweep) : 1f;
+        float wingHandlingScale = wingSweep ? Mathf.Lerp(1.25f, .8f, sweep) : 1f;
+        float effectiveMaxSpeed = maxSpeed * speedScale * wingSpeedScale;
         float effectiveMinSpeed = Mathf.Min(minSpeed, effectiveMaxSpeed);
         TargetSpeed = Mathf.Clamp(TargetSpeed + throttle * acceleration * accelerationScale * dt,
             effectiveMinSpeed, effectiveMaxSpeed);
@@ -95,11 +102,13 @@ public class AircraftController : MonoBehaviour
         wasOutOfBounds = OutOfBounds;
 
         if (OutOfBounds) Turn(new Vector3(0, 500, 0) - transform.position, 60);
-        else if (steer.HasValue) Turn(steer.Value, 55 * agility * ManeuverabilityMultiplier);
+        else if (steer.HasValue)
+            Turn(steer.Value, 55 * agility * ManeuverabilityMultiplier * wingHandlingScale);
         else
         {
-            transform.Rotate(-pitch * pitchRate * agility * dt, yaw * yawRate * agility * dt,
-                roll * rollRate * agility * dt, Space.Self);
+            transform.Rotate(-pitch * pitchRate * agility * wingHandlingScale * dt,
+                yaw * yawRate * agility * wingHandlingScale * dt,
+                roll * rollRate * agility * wingHandlingScale * dt, Space.Self);
             if (Mathf.Abs(transform.forward.y) < .9f)
             {
                 float bank = Vector3.SignedAngle(Vector3.ProjectOnPlane(Vector3.up, transform.forward), transform.up, transform.forward);

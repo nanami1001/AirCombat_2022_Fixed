@@ -13,14 +13,19 @@ public sealed class CountermeasureController : MonoBehaviour
     public bool BoostActive => Time.time < boostUntil;
     public float BoostTimeRemaining => Mathf.Max(0, boostUntil - Time.time);
 
-    public void Configure(FighterData fighter)
+    public static int CapacityFor(FighterData fighter)
     {
         int durability = fighter ? fighter.Durability : 0;
         if (durability <= 0 && fighter) durability = Mathf.RoundToInt(fighter.MaxHP);
 
-        Capacity = durability >= 85 ? 6 :
+        return durability >= 85 ? 6 :
             durability >= 75 ? 5 :
             durability >= 65 ? 4 : 3;
+    }
+
+    public void Configure(FighterData fighter)
+    {
+        Capacity = CapacityFor(fighter);
         remaining = Capacity;
     }
 

@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// F-14 可變後掠翼。掛在 F14_Tomcat_VG 模型的根物件上。
-/// sweep：0 = 完全展開 (20°)，1 = 完全後掠 (68°)。
+/// F-14 可變後掠翼。掛在戰機根物件上。
+/// sweep：0 = 展開 (20°)，1 = 完全後掠 (68°)。
 /// </summary>
 public class F14WingSweep : MonoBehaviour
 {
@@ -15,10 +15,15 @@ public class F14WingSweep : MonoBehaviour
     public float sweptAboveSpeed = 250f;    // m/s
     public float currentAirspeed;           // 由飛行控制腳本寫入
 
-    const float MaxAngle = 48f;             // 模型原始姿勢為全後掠
+    const float MinimumSweepAngle = 20f;
+    const float FullySweptAngle = 68f;
+    const float MaxAngle = FullySweptAngle - MinimumSweepAngle;
     Transform wingL, wingR;
     Quaternion baseL, baseR;
     float current = 1f;
+
+    public float SweepRatio => current;
+    public bool IsSwept => targetSweep >= .5f;
 
     void Awake()
     {
@@ -48,6 +53,7 @@ public class F14WingSweep : MonoBehaviour
     }
 
     public void SetSwept(bool swept) => targetSweep = swept ? 1f : 0f;
+    public void Toggle() => SetSwept(!IsSwept);
 
     void Apply()
     {
@@ -61,6 +67,6 @@ public class F14WingSweep : MonoBehaviour
     {
         float side = Mathf.Sign(transform.InverseTransformPoint(wing.position).x);
         Vector3 axis = wing.parent.InverseTransformDirection(transform.forward);
-        wing.localRotation = Quaternion.AngleAxis(side * spread, axis) * baseRot;
+        wing.localRotation = Quaternion.AngleAxis(-side * spread, axis) * baseRot;
     }
 }
