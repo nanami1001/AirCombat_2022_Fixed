@@ -25,6 +25,13 @@ public class Effect : MonoBehaviour
             new Color(1f, .56f, .2f, .95f));
     }
 
+    public static void CountermeasureFlare(Vector3 position)
+    {
+        PlayVfx("flash", position, 1, .9f, 1, 5.5f,
+            new Color(1f, .62f, .08f, .85f));
+        PlayVfx("flash", position, 1, .85f, 1, 2f, Color.white);
+    }
+
     public static void PlayVfx(string textureName, Vector3 position, int tiles, float duration,
         int particleCount, float size, Color tint)
     {

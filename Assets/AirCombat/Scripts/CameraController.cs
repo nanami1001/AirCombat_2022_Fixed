@@ -19,7 +19,6 @@ public class CameraController : MonoBehaviour
             idle = d.sqrMagnitude > 1 ? 0 : idle + Time.deltaTime;
             look.x = Mathf.Clamp(look.x + d.x * sensitivity, -150, 150);
             float verticalDirection = invertY ? 1f : -1f;
-            if (GameManager.I.BattleFighterId == "J20") verticalDirection *= -1f;
             look.y = Mathf.Clamp(look.y + d.y * sensitivity * verticalDirection, -60, 60);
             if (idle > 1) look = Vector2.Lerp(look, Vector2.zero, 4 * Time.deltaTime);
         }

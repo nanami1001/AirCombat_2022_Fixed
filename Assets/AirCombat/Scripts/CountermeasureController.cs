@@ -27,7 +27,7 @@ public sealed class CountermeasureController : MonoBehaviour
         remaining--;
         boostUntil = Mathf.Max(boostUntil, Time.time) + BoostDuration;
         weapons.ApplyMissileHitChanceBoost(HitChanceBonus, boostUntil);
-        Effect.Burst(transform.position - transform.forward * 4, 3);
+        Effect.CountermeasureFlare(transform.position - transform.forward * 4);
         Sfx.PlayAt("countermeasure_release", transform.position);
         return true;
     }
