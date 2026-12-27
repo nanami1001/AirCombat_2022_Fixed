@@ -1,25 +1,45 @@
-newmtl body
-Kd 0.42 0.45 0.48
-Ns 580
+newmtl Canard
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
 illum 2
+map_Kd SU33_Albedo.png
+
+newmtl MainWing
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd SU33_Albedo.png
+
+newmtl body
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd SU33_Albedo.png
 
 newmtl dark
-Kd 0.06 0.07 0.08
-Ns 550
-illum 2
-
-newmtl glass
-Kd 0.04 0.12 0.15
-Ns 800
+Kd 0.090 0.090 0.100
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
 illum 2
 
 newmtl engine
-Kd 0.12 0.13 0.14
-Ns 679
+Kd 0.220 0.220 0.230
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
 illum 2
 
-newmtl accent
-Kd 0.12 0.42 0.48
-Ns 620
+newmtl glass
+Kd 0.070 0.110 0.130
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
 illum 2
 

@@ -43,7 +43,7 @@ public class AircraftController : MonoBehaviour
         }
 
         visualBounds = ModelLoader.Fit(transform, modelRoot,
-            AircraftSpecs.ModelRotation(spec.Id), AircraftSpecs.ModelSize);
+            spec.ModelCorrection, AircraftSpecs.ModelSize);
         PlaceWeaponPoints(visualBounds.extents);
     }
 

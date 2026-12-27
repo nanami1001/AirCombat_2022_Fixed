@@ -1,0 +1,142 @@
+[
+  {
+    "name": "Rafale_00_Fa18_R",
+    "base": "Rafale_00_Fa18_R_BaseColor.jpg",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_01_Raf_L",
+    "base": "Rafale_01_Raf_L_BaseColor.jpg",
+    "normal": "Rafale_01_Raf_L_Normal.jpg",
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_02_darkenss",
+    "base": "Rafale_02_darkenss_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_03_Raf_R_side",
+    "base": "Rafale_03_Raf_R_side_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_04_Darkness_001",
+    "base": "Rafale_04_Darkness_001_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_05_Whitish_grey_002",
+    "base": "Rafale_05_Whitish_grey_002_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_06_Nato_black",
+    "base": "Rafale_06_Nato_black_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_07_Darker_paint_001",
+    "base": "Rafale_07_Darker_paint_001_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.4853801727294922
+  },
+  {
+    "name": "Rafale_08_Whitish_grey_001",
+    "base": "Rafale_08_Whitish_grey_001_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_09_Glowing_green_001",
+    "base": "Rafale_09_Glowing_green_001_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_10_screen_001",
+    "base": "Rafale_10_screen_001_BaseColor.jpg",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_11_darkenss_001",
+    "base": "Rafale_11_darkenss_001_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_12_Raf_engine",
+    "base": "Rafale_12_Raf_engine_BaseColor.png",
+    "normal": "Rafale_12_Raf_engine_Normal.jpg",
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_13_Raf_R",
+    "base": "Rafale_13_Raf_R_BaseColor.jpg",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_14_Dark_2",
+    "base": "Rafale_14_Dark_2_BaseColor.png",
+    "normal": null,
+    "metal": 1.0,
+    "rough": 0.0
+  },
+  {
+    "name": "Rafale_15_glass",
+    "base": "Rafale_15_glass_BaseColor.png",
+    "normal": null,
+    "metal": 0.55,
+    "rough": 0.18
+  },
+  {
+    "name": "Rafale_16_DARKNESS",
+    "base": "Rafale_16_DARKNESS_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.334319531917572
+  },
+  {
+    "name": "Rafale_17_glass_001",
+    "base": "Rafale_17_glass_001_BaseColor.png",
+    "normal": null,
+    "metal": 0.55,
+    "rough": 0.18
+  },
+  {
+    "name": "Rafale_18_Raf_back",
+    "base": "Rafale_18_Raf_back_BaseColor.jpg",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Rafale_19_Plumes",
+    "base": "Rafale_19_Plumes_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  }
+]

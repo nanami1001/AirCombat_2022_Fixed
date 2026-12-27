@@ -15,6 +15,21 @@ MonoBehaviour:
   Id: FA18
   DisplayName: F/A-18
   ModelPrefab: {fileID: 226463963125187082, guid: 43b3dc428a56eaf4cacd9b355c04fa63, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/FA18.prefab
+  Faction: 
+  Country: 
+  Generation: 
+  Role: 
+  Speed: 0
+  Agility: 0
+  Durability: 0
+  Radar: 0
+  LockDistanceKm: 0
+  LockTargets: 0
+  Missiles: []
+  GunName: 
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
   MaxHP: 105
   MaxSpeed: 107
   RollSpeed: 125

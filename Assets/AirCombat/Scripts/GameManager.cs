@@ -15,8 +15,11 @@ public class GameManager : MonoBehaviour
     public GameRules.DifficultySpec DifficultySettings => GameRules.Difficulties[(int)Difficulty];
     public FighterData[] Fighters { get; private set; } = new FighterData[0];
     public FighterData SelectedFighter => Fighters.Length > AircraftIndex ? Fighters[AircraftIndex] : null;
+    public string SelectedFighterId => SelectedFighter ? SelectedFighter.Id : null;
+    public string BattleFighterId { get; private set; }
+    public bool HasCompleteFighterCatalog { get; private set; }
     public FighterData EnemyFighter { get; private set; }
-    public int AircraftIndex { get; private set; } = 1;
+    public int AircraftIndex { get; private set; }
     public int GunIndex { get; private set; } = 1;
     public int MissileIndex { get; private set; } = 1;
     public int MissileCount { get; private set; } = 6;
@@ -38,10 +41,28 @@ public class GameManager : MonoBehaviour
     void Awake()
     {
         I = this;
-        Fighters = Resources.LoadAll<FighterData>("Fighters/Data");
+        FighterData[] loadedFighters = Resources.LoadAll<FighterData>("Fighters/Data");
+        FighterData[] catalogFighters = FighterCatalog.Load(loadedFighters);
+        HasCompleteFighterCatalog = catalogFighters.Length == 21;
+        string[] factions = { "US", "CN", "RU", "EU" };
+        int[] expectedCounts = { 7, 5, 5, 4 };
+        for (int i = 0; i < factions.Length && HasCompleteFighterCatalog; i++)
+        {
+            int factionCount = System.Array.FindAll(catalogFighters,
+                fighter => fighter.Faction == factions[i]).Length;
+            HasCompleteFighterCatalog = factionCount == expectedCounts[i];
+        }
+        int missingModels = System.Array.FindAll(catalogFighters, fighter => !fighter.ModelPrefab).Length;
+        if (HasCompleteFighterCatalog && missingModels > 0)
+            Debug.LogWarning($"{missingModels} 架戰機等待模型資源。放回 Model_fixed 後執行「空戰/從 fighters.json 建立 21 架戰機資產」。");
+        Fighters = HasCompleteFighterCatalog ? catalogFighters : loadedFighters;
         System.Array.Sort(Fighters, (left, right) => left.SortOrder.CompareTo(right.SortOrder));
-        if (Fighters.Length != 11)
-            Debug.LogError($"Expected eleven FighterData assets under Resources/Fighters/Data, found {Fighters.Length}.");
+        if (!HasCompleteFighterCatalog)
+        {
+            Debug.LogError($"Expected 21 catalog FighterData assets under Resources/Fighters/Data, found {catalogFighters.Length}. " +
+                "Check Assets/AirCombat/Resources/Fighters/Data/fighters.json.");
+            AircraftIndex = Fighters.Length > 1 ? 1 : 0;
+        }
         Time.timeScale = 1f;
         if (FindObjectOfType<Light>() == null)
         {
@@ -88,6 +109,25 @@ public class GameManager : MonoBehaviour
         if (next == AircraftIndex) return;
         AircraftIndex = next;
         SelectionRevision++;
+    }
+
+    public bool SelectAircraftById(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return false;
+        for (int i = 0; i < Fighters.Length; i++)
+        {
+            if (Fighters[i].Id != id) continue;
+            SelectAircraft(i);
+            return true;
+        }
+        Debug.LogError($"Cannot select fighter '{id}': no matching FighterData asset was loaded.");
+        return false;
+    }
+
+    public void StartNewGame(string fighterId)
+    {
+        if (!SelectAircraftById(fighterId)) return;
+        StartNewGame();
     }
 
     public void SelectAircraftRelative(int delta)
@@ -159,19 +199,36 @@ public class GameManager : MonoBehaviour
 
     public void StartNewGame()
     {
-        if (!LoadoutValid || Fighters.Length == 0) return;
+        if (Fighters.Length == 0 || !SelectedFighter)
+        {
+            Debug.LogError("Cannot start a battle because no fighter is selected.");
+            return;
+        }
+        if (!LoadoutValid)
+        {
+            Debug.LogWarning($"Cannot start with the current loadout: " +
+                $"{SelectedLoadoutWeight:0} kg exceeds {SelectedFighter.PayloadLimit:0} kg for {SelectedFighter.Id}.");
+            return;
+        }
         FighterData aircraft = SelectedFighter;
         // 每場隨機挑選敵機（含與玩家同型）
-        FighterData enemyAircraft = Fighters[Random.Range(0, Fighters.Length)];
+        FighterData[] available = System.Array.FindAll(Fighters, fighter => fighter.ModelPrefab);
+        FighterData enemyAircraft = available.Length > 0 ? available[Random.Range(0, available.Length)] : aircraft;
         if (!aircraft.ModelPrefab || !enemyAircraft.ModelPrefab)
         {
-            Debug.LogError("Cannot start the battle because a selected fighter prefab is missing.");
+            FighterData missing = !aircraft.ModelPrefab ? aircraft : enemyAircraft;
+            string prefabPath = string.IsNullOrEmpty(missing.PrefabPath)
+                ? $"Assets/AirCombat/Resources/Fighters/Prefabs/{missing.Id}.prefab"
+                : missing.PrefabPath;
+            Debug.LogError($"Cannot start the battle: fighter ID '{missing.Id}' is missing prefab at " +
+                $"{prefabPath}.", missing);
             return;
         }
 
         Time.timeScale = 1f;
         Paused = false;
         ClearBattle();
+        BattleFighterId = aircraft.Id;
 
         GameRules.DifficultySpec difficulty = DifficultySettings;
         Player = Build("Player", new Vector3(0, 500, -500), 0, aircraft);
@@ -182,13 +239,18 @@ public class GameManager : MonoBehaviour
 
         Player.Configure(GameRules.Guns[GunIndex], GameRules.Missiles[MissileIndex],
             MissileCount, aircraft.PayloadLimit, GameRules.Missiles[MissileIndex].HitChance, difficulty.AimSpread);
-        Player.lockAngle = AircraftSpecs.LockAngle(aircraft.Id);
-        Player.lockRange = 1100;
+        Player.lockAngle = AircraftSpecs.LockAngle(aircraft);
+        Player.lockRange = aircraft.HasCatalogData
+            ? Mathf.Clamp(aircraft.LockDistanceKm * 8f, 400f, 1440f)
+            : 1100f;
         Player.LockTimeMultiplier = .85f;
         Enemy.Configure(GameRules.Guns[1], GameRules.Missiles[0], 3,
             enemyAircraft.PayloadLimit, GameRules.Missiles[0].HitChance * difficulty.EnemyAccuracy,
             1f / Mathf.Max(.65f, difficulty.EnemyAccuracy));
-        Enemy.lockAngle = AircraftSpecs.LockAngle(enemyAircraft.Id);
+        Enemy.lockAngle = AircraftSpecs.LockAngle(enemyAircraft);
+        Enemy.lockRange = enemyAircraft.HasCatalogData
+            ? Mathf.Clamp(enemyAircraft.LockDistanceKm * 8f, 400f, 1440f)
+            : 900f;
         Enemy.gunDamage *= difficulty.EnemyDamage;
         Enemy.DamageScale = difficulty.EnemyDamage;
         Enemy.missileSelected = true;
@@ -237,6 +299,7 @@ public class GameManager : MonoBehaviour
         }
         Player = null;
         Enemy = null;
+        BattleFighterId = null;
         if (AudioManager.I) AudioManager.I.StopBattle();
     }
 

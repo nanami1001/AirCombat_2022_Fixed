@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: GRIPEN
+  m_EditorClassIdentifier: 
+  Id: GRIPEN
+  DisplayName: JAS 39 Gripen
+  ModelPrefab: {fileID: 6823192223115753570, guid: 5f91a45f424a4bc4490f9653db4133c9, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/GRIPEN.prefab
+  Faction: EU
+  Country: "\u745E\u5178"
+  Generation: "\u56DB\u4EE3\u534A"
+  Role: "\u8F15\u578B\u6230\u9B25\u6A5F"
+  Speed: 78
+  Agility: 89
+  Durability: 58
+  Radar: 80
+  LockDistanceKm: 110
+  LockTargets: 4
+  Missiles:
+  - IRIS-T
+  - AIM-120C
+  - Meteor
+  GunName: BK-27 27mm
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 58
+  MaxSpeed: 78
+  RollSpeed: 116.75
+  PitchSpeed: 83.950005
+  PayloadLimit: 5300
+  ModelForwardYaw: 0
+  Description: "\u8F15\u578B\u6230\u9B25\u6A5F"
+  SortOrder: 19

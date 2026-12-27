@@ -2,47 +2,83 @@ using UnityEngine;
 
 public static class ModelLoader
 {
-    // rotFix：讓機頭朝 +Z、機背朝 +Y 的修正角度
+    // Attach an existing visual prefab without changing its mesh, materials, or proportions.
     public static GameObject Attach(Transform root, GameObject prefab, Vector3 rotFix, float size = 10f)
     {
-        if (!prefab) { Debug.LogError(root.name + " 缺少模型 Prefab"); return null; }
-        var holder = new GameObject("Model").transform;
+        if (!root)
+        {
+            Debug.LogError("Cannot attach a model without a root transform.");
+            return null;
+        }
+
+        if (!prefab)
+        {
+            Debug.LogError(root.name + " is missing a model prefab.");
+            return null;
+        }
+
+        Transform holder = new GameObject("Model").transform;
         holder.SetParent(root, false);
-        var model = Object.Instantiate(prefab, holder);
-        foreach (var c in model.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        GameObject model = Object.Instantiate(prefab, holder, false);
+
+        // Combat colliders belong to the aircraft prefab, not the imported visual model.
+        foreach (Collider collider in model.GetComponentsInChildren<Collider>(true))
+            Object.Destroy(collider);
+
         Fit(root, holder, Quaternion.Euler(rotFix), size);
         return model;
     }
 
-    // 旋轉、縮放並置中 holder（必須是 root 的直接子物件）。
-    // 尺寸在 root 的本地座標計算，因此不受目前航向影響。回傳縮放後的本地外框。
+    // Fit the existing model into the requested display size while preserving its orientation.
     public static Bounds Fit(Transform root, Transform holder, Quaternion rotation, float size)
     {
+        if (!root || !holder)
+            return new Bounds();
+
         holder.localPosition = Vector3.zero;
         holder.localRotation = rotation;
         holder.localScale = Vector3.one;
 
         bool found = false;
-        var bounds = new Bounds();
+        Bounds bounds = new Bounds();
         Matrix4x4 toRoot = root.worldToLocalMatrix;
-        foreach (var r in holder.GetComponentsInChildren<Renderer>(true))
+
+        foreach (Renderer renderer in holder.GetComponentsInChildren<Renderer>(true))
         {
-            if (!(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
-            Matrix4x4 m = toRoot * r.transform.localToWorldMatrix;
-            Bounds local = r.localBounds;
+            if (!(renderer is MeshRenderer) && !(renderer is SkinnedMeshRenderer))
+                continue;
+
+            Matrix4x4 toRootFromRenderer = toRoot * renderer.transform.localToWorldMatrix;
+            Bounds localBounds = renderer.localBounds;
             for (int i = 0; i < 8; i++)
             {
-                Vector3 sign = new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1);
-                Vector3 p = m.MultiplyPoint3x4(local.center + Vector3.Scale(local.extents, sign));
-                if (found) bounds.Encapsulate(p);
-                else { bounds = new Bounds(p, Vector3.zero); found = true; }
+                Vector3 sign = new Vector3(
+                    (i & 1) == 0 ? -1f : 1f,
+                    (i & 2) == 0 ? -1f : 1f,
+                    (i & 4) == 0 ? -1f : 1f);
+                Vector3 point = toRootFromRenderer.MultiplyPoint3x4(
+                    localBounds.center + Vector3.Scale(localBounds.extents, sign));
+
+                if (found)
+                    bounds.Encapsulate(point);
+                else
+                {
+                    bounds = new Bounds(point, Vector3.zero);
+                    found = true;
+                }
             }
         }
-        if (!found) { Debug.LogError(root.name + " 的模型沒有 Renderer"); return bounds; }
 
-        float k = size / Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z, .0001f);
-        holder.localScale = Vector3.one * k;
-        holder.localPosition = -bounds.center * k;
-        return new Bounds(Vector3.zero, bounds.size * k);
+        if (!found)
+        {
+            Debug.LogError(root.name + " has no mesh renderer in its model.");
+            return bounds;
+        }
+
+        float largestAxis = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z, 0.0001f);
+        float scale = Mathf.Max(size, 0.0001f) / largestAxis;
+        holder.localScale = Vector3.one * scale;
+        holder.localPosition = -bounds.center * scale;
+        return new Bounds(Vector3.zero, bounds.size * scale);
     }
 }

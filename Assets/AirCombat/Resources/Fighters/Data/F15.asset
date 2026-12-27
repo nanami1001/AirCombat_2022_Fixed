@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: F15
+  m_EditorClassIdentifier: 
+  Id: F15
+  DisplayName: F-15 Eagle
+  ModelPrefab: {fileID: 7795464021022538288, guid: cf3982a3801881d498d55591b3d93f80, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/F15.prefab
+  Faction: US
+  Country: "\u7F8E\u570B"
+  Generation: "\u7B2C\u56DB\u4EE3"
+  Role: "\u5236\u7A7A\u6230\u9B25\u6A5F"
+  Speed: 90
+  Agility: 80
+  Durability: 82
+  Radar: 80
+  LockDistanceKm: 100
+  LockTargets: 4
+  Missiles:
+  - AIM-9X
+  - AIM-120C
+  - AIM-7
+  GunName: M61A1 20mm
+  ModelForward: {x: -1, y: 0, z: 0}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 82
+  MaxSpeed: 90
+  RollSpeed: 110
+  PitchSpeed: 79
+  PayloadLimit: 7300
+  ModelForwardYaw: 0
+  Description: "\u5236\u7A7A\u6230\u9B25\u6A5F"
+  SortOrder: 2

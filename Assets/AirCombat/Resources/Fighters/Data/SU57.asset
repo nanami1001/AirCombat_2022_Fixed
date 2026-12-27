@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: SU57
+  m_EditorClassIdentifier: 
+  Id: SU57
+  DisplayName: Su-57
+  ModelPrefab: {fileID: 9093280303559075485, guid: cc8ce99fa65db804d8ad700195b0a1d4, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/SU57.prefab
+  Faction: RU
+  Country: "\u4FC4\u7F85\u65AF"
+  Generation: "\u7B2C\u4E94\u4EE3"
+  Role: "\u533F\u8E64\u6230\u9B25\u6A5F"
+  Speed: 90
+  Agility: 94
+  Durability: 72
+  Radar: 90
+  LockDistanceKm: 140
+  LockTargets: 8
+  Missiles:
+  - R-74M
+  - R-77M
+  GunName: GSh-30-1 30mm
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 72
+  MaxSpeed: 90
+  RollSpeed: 120.5
+  PitchSpeed: 86.700005
+  PayloadLimit: 10000
+  ModelForwardYaw: 0
+  Description: "\u533F\u8E64\u6230\u9B25\u6A5F"
+  SortOrder: 15

@@ -46,6 +46,9 @@ public class HUDController : MonoBehaviour
     bool lastPaused;
     bool pausedInstructions;
     float previousPlayerHp = -1f;
+    ScrollRect fighterScroll;
+    float savedScroll = 1f;
+    string scrollFaction;
     readonly List<WarningSlot> warningSlots = new List<WarningSlot>();
 
     sealed class WarningSlot
@@ -322,6 +325,8 @@ public class HUDController : MonoBehaviour
     {
         var game = GameManager.I;
         if (!game) return;
+        if (fighterScroll) savedScroll = fighterScroll.verticalNormalizedPosition;
+        fighterScroll = null;
         Clear();
         lastSelectionRevision = game.SelectionRevision;
         lastState = game.Current;
@@ -373,7 +378,7 @@ public class HUDController : MonoBehaviour
     void DrawMainMenu(GameManager game)
     {
         FullBackground("bg_menu");
-        Text(root, "Title", "噴射戰鬥機", 44, TextAlignmentOptions.Left,
+        Text(root, "Title", "Warplanes and Thunder", 44, TextAlignmentOptions.Left,
             Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(500, 70), Cyan);
         Text(root, "Subtitle", "ORIGINAL 3D AIR COMBAT", 18, TextAlignmentOptions.Left,
             Vector2.zero, Vector2.zero, new Vector2(322, 884), new Vector2(500, 40), TextColor);
@@ -565,6 +570,154 @@ public class HUDController : MonoBehaviour
 
     void DrawHangar(GameManager game)
     {
+        if (!game.HasCompleteFighterCatalog)
+        {
+            DrawLegacyHangar(game);
+            return;
+        }
+
+        FighterData aircraft = game.SelectedFighter;
+        if (aircraft == null) return;
+        FullBackground("bg_hangar");
+        Text(root, "PageTitle", "選擇戰機", 42, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(262, 1018), new Vector2(460, 64), Cyan);
+
+        var countries = Panel("Countries", Sprite("ui/png/panel_info"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(-800, -15), new Vector2(250, 800));
+        var fighterList = Panel("Fighter List Panel", Sprite("ui/png/panel_info"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(-365, -15), new Vector2(560, 800));
+        var details = Panel("Fighter Details", Sprite("ui/png/panel_info"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(435, -15), new Vector2(980, 800));
+
+        Text(countries, "Country Title", "國家／地區", 25, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 330), new Vector2(220, 52), Cyan);
+        string[] factions = { "US", "CN", "RU", "EU" };
+        string[] factionNames = { "美國", "中國", "俄羅斯", "歐洲" };
+        float[] factionY = { 225, 105, -15, -135 };
+        for (int i = 0; i < factions.Length; i++)
+        {
+            string faction = factions[i];
+            int count = 0;
+            foreach (FighterData fighter in game.Fighters)
+                if (fighter.Faction == faction) count++;
+            Button country = CreateButton(countries, "Faction " + faction,
+                factionNames[i] + "\n" + count + " 架", new Vector2(0, factionY[i]),
+                new Vector2(210, 88), () =>
+                {
+                    FighterData first = Array.Find(game.Fighters, fighter => fighter.Faction == faction);
+                    if (first) game.SelectAircraftById(first.Id);
+                });
+            country.GetComponent<Image>().color = aircraft.Faction == faction
+                ? new Color(.65f, 1f, .96f) : Color.white;
+        }
+
+        Text(fighterList, "Fighter List Title", factionNames[Array.IndexOf(factions, aircraft.Faction)] + "　戰機清單", 25,
+            TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 330), new Vector2(520, 52), Cyan);
+        var scrollObject = new GameObject("Fighter Scroll", typeof(RectTransform),
+            typeof(Image), typeof(ScrollRect), typeof(RectMask2D));
+        var scrollRect = scrollObject.GetComponent<RectTransform>();
+        scrollRect.SetParent(fighterList, false);
+        scrollRect.anchorMin = Vector2.zero;
+        scrollRect.anchorMax = Vector2.one;
+        scrollRect.offsetMin = new Vector2(12, 12);
+        scrollRect.offsetMax = new Vector2(-12, -68);
+        var scrollImage = scrollObject.GetComponent<Image>();
+        scrollImage.color = new Color(0, 0, 0, .01f);
+        scrollImage.raycastTarget = true;
+        var scroll = scrollObject.GetComponent<ScrollRect>();
+        scroll.horizontal = false;
+        scroll.vertical = true;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 45;
+
+        var content = new GameObject("Fighter List Content", typeof(RectTransform),
+            typeof(VerticalLayoutGroup), typeof(ContentSizeFitter)).GetComponent<RectTransform>();
+        content.SetParent(scrollRect, false);
+        content.anchorMin = new Vector2(0, 1);
+        content.anchorMax = new Vector2(1, 1);
+        content.pivot = new Vector2(.5f, 1);
+        content.offsetMin = content.offsetMax = Vector2.zero;
+        var layout = content.GetComponent<VerticalLayoutGroup>();
+        layout.padding = new RectOffset(4, 4, 4, 4);
+        layout.spacing = 10;
+        layout.childAlignment = TextAnchor.UpperCenter;
+        layout.childControlWidth = true;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+        content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        scroll.content = content;
+        scroll.viewport = scrollRect;
+        FighterPreviewController previewController = game.GetComponent<FighterPreviewController>();
+        if (previewController) previewController.PrepareSelectionPreview();
+        foreach (FighterData fighter in game.Fighters)
+            if (fighter.Faction == aircraft.Faction)
+                AddFighterCard(content, fighter, aircraft.Id, game, previewController);
+        // 同一國家內切換戰機時保留捲動位置
+        LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+        scroll.verticalNormalizedPosition = scrollFaction == aircraft.Faction ? savedScroll : 1;
+        scrollFaction = aircraft.Faction;
+        fighterScroll = scroll;
+
+        Text(details, "Selected Aircraft Name", aircraft.DisplayName, 34,
+            TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 340), new Vector2(900, 54), TextColor);
+        var previewImageObject = new GameObject("Selected Fighter Preview",
+            typeof(RectTransform), typeof(RawImage));
+        var previewRect = previewImageObject.GetComponent<RectTransform>();
+        previewRect.SetParent(details, false);
+        previewRect.anchorMin = previewRect.anchorMax = new Vector2(.5f, .5f);
+        previewRect.pivot = new Vector2(.5f, .5f);
+        previewRect.anchoredPosition = new Vector2(-230, 70);
+        previewRect.sizeDelta = new Vector2(460, 310);
+        var previewImage = previewImageObject.GetComponent<RawImage>();
+        previewImage.texture = previewController ? previewController.Texture : null;
+        previewImage.raycastTarget = false;
+        if (!aircraft.ModelPrefab)
+            Text(details, "Missing Aircraft Model", "等待模型資源",
+                24, TextAlignmentOptions.Center, new Vector2(.5f, .5f),
+                new Vector2(.5f, .5f), new Vector2(-230, 70), new Vector2(440, 80), Red);
+
+        string[] weaponNames = aircraft.Missiles ?? Array.Empty<string>();
+        string info = $"國家：{aircraft.Country}\n世代：{aircraft.Generation}\n類別：{aircraft.Role}\n" +
+            $"最大速度：{aircraft.Speed}　機動性：{aircraft.Agility}　耐久度：{aircraft.Durability}\n" +
+            $"雷達：{aircraft.Radar}\n鎖定距離：{aircraft.LockDistanceKm} km　同時鎖定：{aircraft.LockTargets}\n" +
+            $"最大掛載：{aircraft.PayloadLimit:N0} kg\n導彈：{string.Join("、", weaponNames)}\n機砲：{aircraft.GunName}";
+        TMP_Text detailsText = Text(details, "Aircraft Stats", info, 19,
+            TextAlignmentOptions.TopLeft, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(235, 55), new Vector2(450, 500), TextColor);
+        detailsText.enableWordWrapping = true;
+        detailsText.overflowMode = TextOverflowModes.Overflow;
+
+        if (aircraft.Id == "F14")
+        {
+            string wingState = previewController && previewController.F14WingsSwept ? "後掠" : "展開";
+            Button wingButton = CreateButton(details, "F14 Wing Toggle",
+                "F-14 機翼：" + wingState + "（切換）",
+                new Vector2(-230, -140), new Vector2(430, 68), () =>
+                {
+                    if (previewController && previewController.ToggleF14Wings()) Rebuild();
+                });
+            wingButton.interactable = previewController && previewController.CanToggleF14Wings;
+        }
+        CreateButton(details, "Loadout", "掛載設定", new Vector2(-230, -320),
+            new Vector2(360, 76), () => game.GoToLoadout(), iconPath: "icons/png/ic_settings");
+        Button launch = CreateButton(details, "Launch", "出擊", new Vector2(230, -320),
+            new Vector2(360, 76), () => game.StartNewGame(aircraft.Id),
+            iconPath: "icons/png/ic_play");
+        launch.interactable = game.LoadoutValid && aircraft.ModelPrefab;
+        CreateButton(root, "Back", "返回難度", new Vector2(-800, -450),
+            new Vector2(250, 72), () => game.Navigate(GameManager.State.Difficulty),
+            iconPath: "icons/png/ic_back");
+    }
+
+    void DrawLegacyHangar(GameManager game)
+    {
         FullBackground("bg_hangar");
         FighterData aircraft = game.SelectedFighter;
         if (aircraft == null) return;
@@ -589,11 +742,9 @@ public class HUDController : MonoBehaviour
             rawImage.raycastTarget = false;
         }
         CreateButton(root, "Previous Aircraft", "◀", new Vector2(-600, 20),
-            new Vector2(88, 88), () => game.SelectAircraftRelative(-1),
-            iconPath: null);
+            new Vector2(88, 88), () => game.SelectAircraftRelative(-1), iconPath: null);
         CreateButton(root, "Next Aircraft", "▶", new Vector2(600, 20),
-            new Vector2(88, 88), () => game.SelectAircraftRelative(1),
-            iconPath: null);
+            new Vector2(88, 88), () => game.SelectAircraftRelative(1), iconPath: null);
 
         var info = Panel("Aircraft Info", Sprite("ui/png/panel_info"),
             new Vector2(.5f, .5f), new Vector2(.5f, .5f),
@@ -610,14 +761,6 @@ public class HUDController : MonoBehaviour
             Text(info, "Stat " + i, data[i], 24, TextAlignmentOptions.MidlineLeft,
                 new Vector2(.5f, .5f), new Vector2(.5f, .5f),
                 new Vector2(0, 180 - i * 70), new Vector2(340, 50));
-        float selectedWeight = game.SelectedLoadoutWeight;
-        if (selectedWeight > aircraft.PayloadLimit)
-        {
-            Text(info, "Overweight Warning", $"超重　{selectedWeight:0} / {aircraft.PayloadLimit:0} kg",
-                22, TextAlignmentOptions.Center,
-                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                new Vector2(0, -125), new Vector2(340, 50), Red);
-        }
         CreateButton(info, "Loadout", "選擇掛載武器", new Vector2(0, -235),
             new Vector2(340, 76), () => game.Navigate(GameManager.State.Loadout));
 
@@ -637,6 +780,38 @@ public class HUDController : MonoBehaviour
         CreateButton(root, "Back", "返回難度", new Vector2(-760, -340),
             new Vector2(320, 76), () => game.Navigate(GameManager.State.Difficulty),
             iconPath: "icons/png/ic_back");
+    }
+
+    void AddFighterCard(RectTransform parent, FighterData fighter, string selectedId,
+        GameManager game, FighterPreviewController previewController)
+    {
+        Button button = CreateButton(parent, "Fighter " + fighter.Id, "",
+            Vector2.zero, new Vector2(0, 104),
+            () => game.SelectAircraftById(fighter.Id));
+        RectTransform rect = button.GetComponent<RectTransform>();
+        LayoutElement element = button.gameObject.AddComponent<LayoutElement>();
+        element.preferredHeight = 104;
+        Image image = button.GetComponent<Image>();
+        image.color = fighter.Id == selectedId ? new Color(.65f, 1f, .96f) : Color.white;
+
+        var thumbnailObject = new GameObject("Thumbnail", typeof(RectTransform), typeof(RawImage));
+        RectTransform thumbnailRect = thumbnailObject.GetComponent<RectTransform>();
+        thumbnailRect.SetParent(rect, false);
+        thumbnailRect.anchorMin = thumbnailRect.anchorMax = new Vector2(0, .5f);
+        thumbnailRect.pivot = new Vector2(0, .5f);
+        thumbnailRect.anchoredPosition = new Vector2(10, 0);
+        thumbnailRect.sizeDelta = new Vector2(142, 84);
+        RawImage thumbnail = thumbnailObject.GetComponent<RawImage>();
+        thumbnail.texture = previewController ? previewController.GetThumbnail(fighter) : null;
+        thumbnail.raycastTarget = false;
+        thumbnail.enabled = thumbnail.texture; // 沒有模型時不顯示白色方塊
+
+        Text(rect, "Fighter Name", fighter.DisplayName, 21, TextAlignmentOptions.MidlineLeft,
+            new Vector2(0, .5f), new Vector2(1, .5f),
+            new Vector2(72, 19), new Vector2(-180, 34), TextColor);
+        Text(rect, "Fighter Subtitle", fighter.Generation + "・" + fighter.Role, 16,
+            TextAlignmentOptions.MidlineLeft, new Vector2(0, .5f), new Vector2(1, .5f),
+            new Vector2(72, -20), new Vector2(-180, 30), TextColor);
     }
 
     void DrawWeapons(GameManager game)
@@ -725,7 +900,11 @@ public class HUDController : MonoBehaviour
         var launch = CreateButton(root, "Launch", "起飛",
             new Vector2(220, -450), new Vector2(360, 80), () => game.StartNewGame(),
             iconPath: "icons/png/ic_play");
-        launch.interactable = game.LoadoutValid;
+        launch.interactable = game.LoadoutValid && aircraft.ModelPrefab;
+        if (!aircraft.ModelPrefab)
+            Text(root, "Missing Model Hint", "等待模型資源，尚無法起飛", 24, TextAlignmentOptions.Center,
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, 340), new Vector2(700, 50), Red);
         CreateButton(root, "Back", "返回機庫", new Vector2(-220, -450),
             new Vector2(360, 80), () => game.Navigate(GameManager.State.AircraftSelect),
             iconPath: "icons/png/ic_back");
@@ -782,6 +961,8 @@ public class HUDController : MonoBehaviour
 
     void DrawResult(GameManager game)
     {
+        FighterData resultFighter = Array.Find(game.Fighters,
+            fighter => fighter.Id == game.BattleFighterId);
         FullBackground(game.Won ? "bg_result_win" : "bg_result_lose");
         var chevron = Sprite(game.Won ? "ui/png/chevron_bar_win" : "ui/png/chevron_bar_lose");
         Text(root, "Result", game.Won ? "YOU WIN" : "YOU LOSE", 72,
@@ -793,6 +974,28 @@ public class HUDController : MonoBehaviour
         var stats = Panel("Result Stats", chevron,
             new Vector2(1, .5f), new Vector2(1, .5f),
             new Vector2(-360, 20), new Vector2(560, 420));
+        RectTransform modelPanel = Panel("Result Fighter Preview", null,
+            new Vector2(.25f, .55f), new Vector2(.25f, .55f),
+            Vector2.zero, new Vector2(680, 460));
+        var modelImageObject = new GameObject("Result Fighter Model",
+            typeof(RectTransform), typeof(RawImage));
+        RectTransform modelImageRect = modelImageObject.GetComponent<RectTransform>();
+        modelImageRect.SetParent(modelPanel, false);
+        modelImageRect.anchorMin = Vector2.zero;
+        modelImageRect.anchorMax = Vector2.one;
+        modelImageRect.offsetMin = new Vector2(8, 8);
+        modelImageRect.offsetMax = new Vector2(-8, -8);
+        // Panel() 沒有 sprite 時會填深色底，結算畫面不需要
+        modelPanel.GetComponent<Image>().enabled = false;
+        RawImage modelImage = modelImageObject.GetComponent<RawImage>();
+        FighterPreviewController previewController = game.GetComponent<FighterPreviewController>();
+        modelImage.texture = previewController ? previewController.Texture : null;
+        modelImage.raycastTarget = false;
+        if (!resultFighter || !resultFighter.ModelPrefab)
+            Text(modelPanel, "Missing Fighter Model", "找不到所選戰機模型",
+                24, TextAlignmentOptions.Center, Vector2.zero, Vector2.one,
+                Vector2.zero, Vector2.zero, Red);
+
         float gunAccuracy = game.GunShotsFired > 0
             ? (float)game.GunHits / game.GunShotsFired * 100f : 0f;
         float missileAccuracy = game.MissileShotsFired > 0
@@ -809,7 +1012,7 @@ public class HUDController : MonoBehaviour
                 new Vector2(.5f, .5f), new Vector2(.5f, .5f),
                 new Vector2(20, 120 - i * 90), new Vector2(440, 60), TextColor);
 
-        Text(root, "Result Aircraft", game.SelectedFighter ? game.SelectedFighter.DisplayName : "",
+        Text(root, "Result Aircraft", resultFighter ? resultFighter.DisplayName : "",
             30, TextAlignmentOptions.Center,
             new Vector2(.5f, 0), new Vector2(.5f, 0),
             new Vector2(-350, 250), new Vector2(500, 60), TextColor);

@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: F4
+  m_EditorClassIdentifier: 
+  Id: F4
+  DisplayName: F-4E Phantom II
+  ModelPrefab: {fileID: 6063952850491306506, guid: 0b013050dd275ed4da93a13a9e3309a6, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/F4.prefab
+  Faction: US
+  Country: "\u7F8E\u570B"
+  Generation: "\u7B2C\u4E09\u4EE3"
+  Role: "\u591A\u7528\u9014\u6230\u9B25\u6A5F"
+  Speed: 78
+  Agility: 48
+  Durability: 80
+  Radar: 50
+  LockDistanceKm: 50
+  LockTargets: 1
+  Missiles:
+  - AIM-9
+  - AIM-7
+  GunName: M61A1 20mm
+  ModelForward: {x: 0, y: 0, z: -1}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 80
+  MaxSpeed: 78
+  RollSpeed: 86
+  PitchSpeed: 61.4
+  PayloadLimit: 8480
+  ModelForwardYaw: 0
+  Description: "\u591A\u7528\u9014\u6230\u9B25\u6A5F"
+  SortOrder: 0

@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: F22
+  m_EditorClassIdentifier: 
+  Id: F22
+  DisplayName: F-22 Raptor
+  ModelPrefab: {fileID: 2139412088972196189, guid: 23ee9464fbae4664e8a8d17c20a546e8, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/F22.prefab
+  Faction: US
+  Country: "\u7F8E\u570B"
+  Generation: "\u7B2C\u4E94\u4EE3"
+  Role: "\u533F\u8E64\u5236\u7A7A\u6230\u9B25\u6A5F"
+  Speed: 92
+  Agility: 95
+  Durability: 72
+  Radar: 95
+  LockDistanceKm: 150
+  LockTargets: 8
+  Missiles:
+  - AIM-9X
+  - AIM-120D
+  GunName: M61A2 20mm
+  ModelForward: {x: 1, y: 0, z: 0}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 72
+  MaxSpeed: 92
+  RollSpeed: 121.25
+  PitchSpeed: 87.25
+  PayloadLimit: 9000
+  ModelForwardYaw: 0
+  Description: "\u533F\u8E64\u5236\u7A7A\u6230\u9B25\u6A5F"
+  SortOrder: 5

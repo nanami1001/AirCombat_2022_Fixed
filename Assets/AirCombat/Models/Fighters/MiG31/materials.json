@@ -1,0 +1,16 @@
+[
+  {
+    "name": "MiG31_00_mat_65",
+    "base": "MiG31_00_mat_65_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "MiG31_01_mat_64",
+    "base": "MiG31_01_mat_64_BaseColor.png",
+    "normal": null,
+    "metal": 0.55,
+    "rough": 0.18
+  }
+]

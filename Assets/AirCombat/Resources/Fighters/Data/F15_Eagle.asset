@@ -15,6 +15,21 @@ MonoBehaviour:
   Id: F15_Eagle
   DisplayName: F-15 Eagle
   ModelPrefab: {fileID: 8313441059919545646, guid: a8123d7ba491cb24dbeecad9ffd56eae, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/F15_Eagle.prefab
+  Faction: 
+  Country: 
+  Generation: 
+  Role: 
+  Speed: 0
+  Agility: 0
+  Durability: 0
+  Radar: 0
+  LockDistanceKm: 0
+  LockTargets: 0
+  Missiles: []
+  GunName: 
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
   MaxHP: 115
   MaxSpeed: 110
   RollSpeed: 118

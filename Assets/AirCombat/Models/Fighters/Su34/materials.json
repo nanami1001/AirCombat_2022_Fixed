@@ -1,0 +1,16 @@
+[
+  {
+    "name": "Su34_00_SU34",
+    "base": "Su34_00_SU34_BaseColor.png",
+    "normal": "Su34_00_SU34_Normal.png",
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Su34_01_Vitre_088",
+    "base": "Su34_01_Vitre_088_BaseColor.png",
+    "normal": "Su34_01_Vitre_088_Normal.png",
+    "metal": 0.0,
+    "rough": 0.5
+  }
+]

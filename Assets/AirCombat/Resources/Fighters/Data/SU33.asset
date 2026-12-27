@@ -15,6 +15,21 @@ MonoBehaviour:
   Id: SU33
   DisplayName: Su-33
   ModelPrefab: {fileID: 4115256825173029442, guid: dec1f93ceb58ee745b6567ee5d4bd195, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/SU33.prefab
+  Faction: 
+  Country: 
+  Generation: 
+  Role: 
+  Speed: 0
+  Agility: 0
+  Durability: 0
+  Radar: 0
+  LockDistanceKm: 0
+  LockTargets: 0
+  Missiles: []
+  GunName: 
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
   MaxHP: 120
   MaxSpeed: 102
   RollSpeed: 100

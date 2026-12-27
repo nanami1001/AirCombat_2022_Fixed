@@ -1,0 +1,51 @@
+[
+  {
+    "name": "Gripen_00_mat1",
+    "base": "Gripen_00_mat1_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Gripen_01_material",
+    "base": "Gripen_01_material_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Gripen_02_edge_color000255",
+    "base": "Gripen_02_edge_color000255_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Gripen_03_material_0",
+    "base": "Gripen_03_material_0_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Gripen_04_mat2",
+    "base": "Gripen_04_mat2_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Gripen_05_mat3",
+    "base": "Gripen_05_mat3_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Gripen_06_mat4",
+    "base": "Gripen_06_mat4_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5
+  }
+]

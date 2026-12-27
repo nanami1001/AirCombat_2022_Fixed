@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: J10
+  m_EditorClassIdentifier: 
+  Id: J10
+  DisplayName: J-10
+  ModelPrefab: {fileID: 4106334991088276656, guid: 7e0935b11bec45b4e80e76508fa53350, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/J10.prefab
+  Faction: CN
+  Country: "\u4E2D\u570B"
+  Generation: "\u56DB\u4EE3\u534A"
+  Role: "\u55AE\u767C\u591A\u7528\u9014\u6230\u9B25\u6A5F"
+  Speed: 80
+  Agility: 88
+  Durability: 60
+  Radar: 76
+  LockDistanceKm: 95
+  LockTargets: 4
+  Missiles:
+  - PL-10
+  - PL-15
+  GunName: Type 23-3 23mm
+  ModelForward: {x: -1, y: 0, z: 0}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 60
+  MaxSpeed: 80
+  RollSpeed: 116
+  PitchSpeed: 83.4
+  PayloadLimit: 6000
+  ModelForwardYaw: 0
+  Description: "\u55AE\u767C\u591A\u7528\u9014\u6230\u9B25\u6A5F"
+  SortOrder: 7

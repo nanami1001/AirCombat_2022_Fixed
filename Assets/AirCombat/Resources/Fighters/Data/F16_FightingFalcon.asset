@@ -15,6 +15,21 @@ MonoBehaviour:
   Id: F16_FightingFalcon
   DisplayName: F-16 Fighting Falcon
   ModelPrefab: {fileID: 105529043094852617, guid: 951718565f8105a4b86fea2573d60491, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/F16_FightingFalcon.prefab
+  Faction: 
+  Country: 
+  Generation: 
+  Role: 
+  Speed: 0
+  Agility: 0
+  Durability: 0
+  Radar: 0
+  LockDistanceKm: 0
+  LockTargets: 0
+  Missiles: []
+  GunName: 
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
   MaxHP: 100
   MaxSpeed: 110
   RollSpeed: 145

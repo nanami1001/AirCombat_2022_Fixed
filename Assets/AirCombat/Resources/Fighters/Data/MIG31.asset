@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: MIG31
+  m_EditorClassIdentifier: 
+  Id: MIG31
+  DisplayName: MiG-31
+  ModelPrefab: {fileID: 1020639669062175662, guid: ead406e2c23bc9f45933d026529dd059, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/MIG31.prefab
+  Faction: RU
+  Country: "\u4FC4\u7F85\u65AF"
+  Generation: "\u7B2C\u56DB\u4EE3"
+  Role: "\u9AD8\u901F\u6514\u622A\u6A5F"
+  Speed: 100
+  Agility: 30
+  Durability: 86
+  Radar: 92
+  LockDistanceKm: 180
+  LockTargets: 6
+  Missiles:
+  - R-73
+  - R-33
+  - R-37M
+  GunName: GSh-6-23M 23mm
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 86
+  MaxSpeed: 100
+  RollSpeed: 72.5
+  PitchSpeed: 51.5
+  PayloadLimit: 9000
+  ModelForwardYaw: 0
+  Description: "\u9AD8\u901F\u6514\u622A\u6A5F"
+  SortOrder: 14

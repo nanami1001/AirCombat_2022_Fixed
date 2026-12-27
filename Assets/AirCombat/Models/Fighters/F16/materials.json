@@ -1,0 +1,16 @@
+[
+  {
+    "name": "F16_00_glass_texture",
+    "base": "F16_00_glass_texture_BaseColor.png",
+    "normal": null,
+    "metal": 0.55,
+    "rough": 0.18
+  },
+  {
+    "name": "F16_01_body_texture",
+    "base": "F16_01_body_texture_BaseColor.jpg",
+    "normal": "F16_01_body_texture_Normal.jpg",
+    "metal": 0.5,
+    "rough": 0.7487671971321106
+  }
+]

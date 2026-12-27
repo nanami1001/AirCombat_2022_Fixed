@@ -1,0 +1,88 @@
+newmtl mat_0-engine_rear.jpg
+Kd 0.220 0.220 0.230
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl mat_1-Missile_3.jpg
+Kd 0.720 0.730 0.720
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl mat_2-glass.jpg
+Kd 0.070 0.110 0.130
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl mat_3-Main_Wings.jpg
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd Eurofighter_Albedo.png
+
+newmtl mat_4-Missile_1.jpg
+Kd 0.720 0.730 0.720
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl mat_5-Cockpit.jpg
+Kd 0.090 0.090 0.100
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl mat_6-Pilot_Head.jpg
+Kd 0.240 0.260 0.220
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl mat_7-Missile_2.jpg
+Kd 0.720 0.730 0.720
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl mat_8-Main_Parts.jpg
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd Eurofighter_Albedo.png
+
+newmtl mat_9-Main_Body.jpg
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd Eurofighter_Albedo.png
+
+newmtl mat_10-engine_parts.jpg
+Kd 0.220 0.220 0.230
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+
+newmtl mat_11-default-grey.jpg
+Kd 1.000 1.000 1.000
+Ks 0.050 0.050 0.050
+Ns 60
+d 1.0
+illum 2
+map_Kd Eurofighter_Albedo.png
+

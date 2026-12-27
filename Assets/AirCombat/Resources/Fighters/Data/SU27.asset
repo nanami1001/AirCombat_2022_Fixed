@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: SU27
+  m_EditorClassIdentifier: 
+  Id: SU27
+  DisplayName: Su-27 Flanker
+  ModelPrefab: {fileID: 7691315691708462986, guid: dadf20dd923600244b26fc47361acf5f, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/SU27.prefab
+  Faction: RU
+  Country: "\u4FC4\u7F85\u65AF"
+  Generation: "\u7B2C\u56DB\u4EE3"
+  Role: "\u91CD\u578B\u5236\u7A7A\u6230\u9B25\u6A5F"
+  Speed: 88
+  Agility: 86
+  Durability: 84
+  Radar: 68
+  LockDistanceKm: 80
+  LockTargets: 2
+  Missiles:
+  - R-73
+  - R-27
+  GunName: GSh-30-1 30mm
+  ModelForward: {x: 0, y: 1, z: 0}
+  ModelUp: {x: 1, y: 0, z: 0}
+  MaxHP: 84
+  MaxSpeed: 88
+  RollSpeed: 114.5
+  PitchSpeed: 82.3
+  PayloadLimit: 4400
+  ModelForwardYaw: 0
+  Description: "\u91CD\u578B\u5236\u7A7A\u6230\u9B25\u6A5F"
+  SortOrder: 12

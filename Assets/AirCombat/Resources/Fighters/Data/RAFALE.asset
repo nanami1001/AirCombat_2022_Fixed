@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: RAFALE
+  m_EditorClassIdentifier: 
+  Id: RAFALE
+  DisplayName: Dassault Rafale
+  ModelPrefab: {fileID: 3789415988811511654, guid: 6a446650636c48e4aa0f4ac3c0996335, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/RAFALE.prefab
+  Faction: EU
+  Country: "\u6CD5\u570B"
+  Generation: "\u56DB\u4EE3\u534A"
+  Role: "\u591A\u7528\u9014\u6230\u9B25\u6A5F"
+  Speed: 82
+  Agility: 90
+  Durability: 74
+  Radar: 86
+  LockDistanceKm: 115
+  LockTargets: 8
+  Missiles:
+  - MICA IR
+  - MICA EM
+  - Meteor
+  GunName: 30M791 30mm
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 74
+  MaxSpeed: 82
+  RollSpeed: 117.5
+  PitchSpeed: 84.5
+  PayloadLimit: 9500
+  ModelForwardYaw: 0
+  Description: "\u591A\u7528\u9014\u6230\u9B25\u6A5F"
+  SortOrder: 18

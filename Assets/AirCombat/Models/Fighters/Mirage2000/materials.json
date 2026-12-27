@@ -1,0 +1,72 @@
+[
+  {
+    "name": "Mirage2000_00_3f54baa4-2c81-46fd-bf00-d7464e",
+    "base": "Mirage2000_00_3f54baa4-2c81-46fd-bf00-d7464e_BaseColor.jpg",
+    "normal": "Mirage2000_00_3f54baa4-2c81-46fd-bf00-d7464e_Normal.png",
+    "metal": 0.0,
+    "rough": 1.0
+  },
+  {
+    "name": "Mirage2000_01_47619566-3382-4ffe-b168-bfe17a",
+    "base": "Mirage2000_01_47619566-3382-4ffe-b168-bfe17a_BaseColor.jpg",
+    "normal": "Mirage2000_01_47619566-3382-4ffe-b168-bfe17a_Normal.png",
+    "metal": 0.0,
+    "rough": 1.0
+  },
+  {
+    "name": "Mirage2000_02_4bd44d29-2ad8-436d-b9fb-71f94c",
+    "base": "Mirage2000_02_4bd44d29-2ad8-436d-b9fb-71f94c_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.6003912091255188
+  },
+  {
+    "name": "Mirage2000_03_f51ab63e-7008-44f2-a355-165dfd",
+    "base": "Mirage2000_03_f51ab63e-7008-44f2-a355-165dfd_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.6003912091255188
+  },
+  {
+    "name": "Mirage2000_04_07bde19d-4a06-4085-9ed7-8cb76c",
+    "base": "Mirage2000_04_07bde19d-4a06-4085-9ed7-8cb76c_BaseColor.jpg",
+    "normal": "Mirage2000_04_07bde19d-4a06-4085-9ed7-8cb76c_Normal.png",
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Mirage2000_05_0a1a48f6-c3b0-4bf4-a15a-68120b",
+    "base": "Mirage2000_05_0a1a48f6-c3b0-4bf4-a15a-68120b_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.6003912091255188
+  },
+  {
+    "name": "Mirage2000_06_b442102b-d6d6-4823-b109-67b138",
+    "base": "Mirage2000_06_b442102b-d6d6-4823-b109-67b138_BaseColor.jpg",
+    "normal": "Mirage2000_06_b442102b-d6d6-4823-b109-67b138_Normal.png",
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Mirage2000_07_de776c24-d54c-487c-aa54-2e6d08",
+    "base": "Mirage2000_07_de776c24-d54c-487c-aa54-2e6d08_BaseColor.jpg",
+    "normal": "Mirage2000_07_de776c24-d54c-487c-aa54-2e6d08_Normal.png",
+    "metal": 0.0,
+    "rough": 1.0
+  },
+  {
+    "name": "Mirage2000_08_451ada1a-7af1-44e0-846e-169848",
+    "base": "Mirage2000_08_451ada1a-7af1-44e0-846e-169848_BaseColor.jpg",
+    "normal": "Mirage2000_08_451ada1a-7af1-44e0-846e-169848_Normal.png",
+    "metal": 0.0,
+    "rough": 1.0
+  },
+  {
+    "name": "Mirage2000_09_efc723ad-5273-435f-9c92-3ebc1e",
+    "base": "Mirage2000_09_efc723ad-5273-435f-9c92-3ebc1e_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.9843196868896484
+  }
+]

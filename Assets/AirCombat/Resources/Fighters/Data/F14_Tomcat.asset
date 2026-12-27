@@ -15,6 +15,21 @@ MonoBehaviour:
   Id: F14_Tomcat
   DisplayName: F-14 Tomcat
   ModelPrefab: {fileID: 7206737706075773026, guid: 9b386478fbb452a40b25222a59f1488a, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/F14_Tomcat.prefab
+  Faction: 
+  Country: 
+  Generation: 
+  Role: 
+  Speed: 0
+  Agility: 0
+  Durability: 0
+  Radar: 0
+  LockDistanceKm: 0
+  LockTargets: 0
+  Missiles: []
+  GunName: 
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
   MaxHP: 110
   MaxSpeed: 105
   RollSpeed: 105

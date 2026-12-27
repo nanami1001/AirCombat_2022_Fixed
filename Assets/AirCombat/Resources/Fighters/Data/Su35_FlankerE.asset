@@ -15,6 +15,21 @@ MonoBehaviour:
   Id: Su35_FlankerE
   DisplayName: Su-35 Flanker-E
   ModelPrefab: {fileID: 2049827239024801833, guid: 3bdef3ed7cb4a424f90bb4aa7040fc82, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/Su35_FlankerE.prefab
+  Faction: 
+  Country: 
+  Generation: 
+  Role: 
+  Speed: 0
+  Agility: 0
+  Durability: 0
+  Radar: 0
+  LockDistanceKm: 0
+  LockTargets: 0
+  Missiles: []
+  GunName: 
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
   MaxHP: 115
   MaxSpeed: 111
   RollSpeed: 135

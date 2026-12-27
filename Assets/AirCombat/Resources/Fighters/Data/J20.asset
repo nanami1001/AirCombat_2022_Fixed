@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: J20
+  m_EditorClassIdentifier: 
+  Id: J20
+  DisplayName: J-20
+  ModelPrefab: {fileID: 1726990493875106278, guid: a6a9a05dc6f3c4547af64a7490a265ca, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/J20.prefab
+  Faction: CN
+  Country: "\u4E2D\u570B"
+  Generation: "\u7B2C\u4E94\u4EE3"
+  Role: "\u533F\u8E64\u6230\u9B25\u6A5F"
+  Speed: 90
+  Agility: 82
+  Durability: 74
+  Radar: 92
+  LockDistanceKm: 145
+  LockTargets: 8
+  Missiles:
+  - PL-10
+  - PL-15
+  GunName: "\u7121"
+  ModelForward: {x: -1, y: 0, z: 0}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 74
+  MaxSpeed: 90
+  RollSpeed: 111.5
+  PitchSpeed: 80.1
+  PayloadLimit: 11000
+  ModelForwardYaw: 0
+  Description: "\u533F\u8E64\u6230\u9B25\u6A5F"
+  SortOrder: 8

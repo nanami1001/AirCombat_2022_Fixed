@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: M2000
+  m_EditorClassIdentifier: 
+  Id: M2000
+  DisplayName: Mirage 2000
+  ModelPrefab: {fileID: 4473869942626821498, guid: e71bb865a74681e408cc74523d497b00, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/M2000.prefab
+  Faction: EU
+  Country: "\u6CD5\u570B"
+  Generation: "\u7B2C\u56DB\u4EE3"
+  Role: "\u4E09\u89D2\u7FFC\u6230\u9B25\u6A5F"
+  Speed: 84
+  Agility: 83
+  Durability: 60
+  Radar: 65
+  LockDistanceKm: 70
+  LockTargets: 2
+  Missiles:
+  - Magic 2
+  - Super 530D
+  - MICA
+  GunName: DEFA 554 30mm
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 60
+  MaxSpeed: 84
+  RollSpeed: 112.25
+  PitchSpeed: 80.65
+  PayloadLimit: 6300
+  ModelForwardYaw: 0
+  Description: "\u4E09\u89D2\u7FFC\u6230\u9B25\u6A5F"
+  SortOrder: 20

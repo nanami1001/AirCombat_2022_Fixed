@@ -1,0 +1,37 @@
+[
+  {
+    "name": "MiG29_00_MIG29_Engine",
+    "base": "MiG29_00_MIG29_Engine_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5527864098548889
+  },
+  {
+    "name": "MiG29_01_Mig29_Glass",
+    "base": "MiG29_01_Mig29_Glass_BaseColor.png",
+    "normal": null,
+    "metal": 0.55,
+    "rough": 0.18
+  },
+  {
+    "name": "MiG29_02_001",
+    "base": "MiG29_02_001_BaseColor.jpg",
+    "normal": "MiG29_02_001_Normal.png",
+    "metal": 0.0,
+    "rough": 0.5527864098548889
+  },
+  {
+    "name": "MiG29_03_MIG29_suspantion",
+    "base": "MiG29_03_MIG29_suspantion_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5527864098548889
+  },
+  {
+    "name": "MiG29_04_002",
+    "base": "MiG29_04_002_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.5527864098548889
+  }
+]

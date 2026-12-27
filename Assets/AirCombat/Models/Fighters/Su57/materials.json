@@ -1,0 +1,37 @@
+[
+  {
+    "name": "Su57_00_Body",
+    "base": "Su57_00_Body_BaseColor.jpg",
+    "normal": "Su57_00_Body_Normal.jpg",
+    "metal": 0.0,
+    "rough": 0.5
+  },
+  {
+    "name": "Su57_01_Cockpit",
+    "base": "Su57_01_Cockpit_BaseColor.jpg",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.6932139992713928
+  },
+  {
+    "name": "Su57_02_Glass",
+    "base": "Su57_02_Glass_BaseColor.png",
+    "normal": null,
+    "metal": 0.55,
+    "rough": 0.18
+  },
+  {
+    "name": "Su57_03_Gauges",
+    "base": "Su57_03_Gauges_BaseColor.jpg",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.6932139992713928
+  },
+  {
+    "name": "Su57_04_Mirror",
+    "base": "Su57_04_Mirror_BaseColor.png",
+    "normal": null,
+    "metal": 0.0,
+    "rough": 0.6932139992713928
+  }
+]

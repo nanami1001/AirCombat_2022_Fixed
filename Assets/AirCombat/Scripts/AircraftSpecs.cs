@@ -22,6 +22,12 @@ public static class AircraftSpecs
         _ => 15f
     };
 
+    public static float LockAngle(FighterData fighter)
+    {
+        if (!fighter || !fighter.HasCatalogData) return LockAngle(fighter ? fighter.Id : null);
+        return Mathf.Lerp(10f, 20f, (fighter.Agility + fighter.Radar) / 200f);
+    }
+
     // 模型軸向修正：讓機頭朝 +Z、機背朝 +Y
     public static Quaternion ModelRotation(string id) => id switch
     {

@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: J11
+  m_EditorClassIdentifier: 
+  Id: J11
+  DisplayName: J-11
+  ModelPrefab: {fileID: 313354211388444392, guid: 4d58e48a9ad4eda4289928d145e8fc9e, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/J11.prefab
+  Faction: CN
+  Country: "\u4E2D\u570B"
+  Generation: "\u7B2C\u56DB\u4EE3"
+  Role: "\u91CD\u578B\u5236\u7A7A\u6230\u9B25\u6A5F"
+  Speed: 88
+  Agility: 82
+  Durability: 82
+  Radar: 72
+  LockDistanceKm: 90
+  LockTargets: 4
+  Missiles:
+  - PL-8
+  - PL-12
+  GunName: GSh-30-1 30mm
+  ModelForward: {x: -1, y: 0, z: 0}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 82
+  MaxSpeed: 88
+  RollSpeed: 111.5
+  PitchSpeed: 80.1
+  PayloadLimit: 6000
+  ModelForwardYaw: 0
+  Description: "\u91CD\u578B\u5236\u7A7A\u6230\u9B25\u6A5F"
+  SortOrder: 9

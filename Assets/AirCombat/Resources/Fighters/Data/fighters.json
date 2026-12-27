@@ -1,0 +1,663 @@
+{
+ "fighters": [
+  {
+   "id": "F4",
+   "name": "F-4E Phantom II",
+   "faction": "US",
+   "country": "美國",
+   "generation": "第三代",
+   "role": "多用途戰鬥機",
+   "speed": 78,
+   "agility": 48,
+   "durability": 80,
+   "radar": 50,
+   "lockKm": 50,
+   "lockTargets": 1,
+   "payloadKg": 8480,
+   "missiles": [
+    "AIM-9",
+    "AIM-7"
+   ],
+   "gun": "M61A1 20mm",
+   "model": "F4_PhantomII/F4_PhantomII.obj",
+   "nose": [
+    0,
+    0,
+    -1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "F14",
+   "name": "F-14 Tomcat",
+   "faction": "US",
+   "country": "美國",
+   "generation": "第四代",
+   "role": "艦載攔截機",
+   "speed": 85,
+   "agility": 68,
+   "durability": 78,
+   "radar": 82,
+   "lockKm": 130,
+   "lockTargets": 6,
+   "payloadKg": 6600,
+   "missiles": [
+    "AIM-9",
+    "AIM-7",
+    "AIM-54"
+   ],
+   "gun": "M61A1 20mm",
+   "model": "F14_Tomcat_VG.fbx",
+   "nose": [
+    -1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "id": "F15",
+   "name": "F-15 Eagle",
+   "faction": "US",
+   "country": "美國",
+   "generation": "第四代",
+   "role": "制空戰鬥機",
+   "speed": 90,
+   "agility": 80,
+   "durability": 82,
+   "radar": 80,
+   "lockKm": 100,
+   "lockTargets": 4,
+   "payloadKg": 7300,
+   "missiles": [
+    "AIM-9X",
+    "AIM-120C",
+    "AIM-7"
+   ],
+   "gun": "M61A1 20mm",
+   "model": "F15_Eagle/F15_Eagle.fbx",
+   "nose": [
+    -1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "F16",
+   "name": "F-16 Fighting Falcon",
+   "faction": "US",
+   "country": "美國",
+   "generation": "第四代",
+   "role": "輕型多用途戰鬥機",
+   "speed": 76,
+   "agility": 90,
+   "durability": 62,
+   "radar": 68,
+   "lockKm": 75,
+   "lockTargets": 4,
+   "payloadKg": 7700,
+   "missiles": [
+    "AIM-9X",
+    "AIM-120C"
+   ],
+   "gun": "M61A1 20mm",
+   "model": "F16_FightingFalcon/F16_FightingFalcon.fbx",
+   "nose": [
+    -1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "FA18E",
+   "name": "F/A-18E Super Hornet",
+   "faction": "US",
+   "country": "美國",
+   "generation": "四代半",
+   "role": "艦載多用途戰鬥機",
+   "speed": 68,
+   "agility": 82,
+   "durability": 78,
+   "radar": 80,
+   "lockKm": 90,
+   "lockTargets": 6,
+   "payloadKg": 8050,
+   "missiles": [
+    "AIM-9X",
+    "AIM-120C"
+   ],
+   "gun": "M61A2 20mm",
+    "model": "FA18E_SuperHornet/FA18E_SuperHornet.obj",
+   "nose": [
+    0,
+    0,
+    1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "F22",
+   "name": "F-22 Raptor",
+   "faction": "US",
+   "country": "美國",
+   "generation": "第五代",
+   "role": "匿蹤制空戰鬥機",
+   "speed": 92,
+   "agility": 95,
+   "durability": 72,
+   "radar": 95,
+   "lockKm": 150,
+   "lockTargets": 8,
+   "payloadKg": 9000,
+   "missiles": [
+    "AIM-9X",
+    "AIM-120D"
+   ],
+   "gun": "M61A2 20mm",
+   "model": "F22_Raptor/F-22_3.obj",
+   "nose": [
+    1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "F35",
+   "name": "F-35 Lightning II",
+   "faction": "US",
+   "country": "美國",
+   "generation": "第五代",
+   "role": "匿蹤多用途戰鬥機",
+   "speed": 72,
+   "agility": 70,
+   "durability": 70,
+   "radar": 96,
+   "lockKm": 150,
+   "lockTargets": 8,
+   "payloadKg": 8160,
+   "missiles": [
+    "AIM-9X",
+    "AIM-120D"
+   ],
+   "gun": "GAU-22/A 25mm",
+   "model": "F35_LightningII/F35_LightningII.fbx",
+   "nose": [
+    0,
+    0,
+    1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "J10",
+   "name": "J-10",
+   "faction": "CN",
+   "country": "中國",
+   "generation": "四代半",
+   "role": "單發多用途戰鬥機",
+   "speed": 80,
+   "agility": 88,
+   "durability": 60,
+   "radar": 76,
+   "lockKm": 95,
+   "lockTargets": 4,
+   "payloadKg": 6000,
+   "missiles": [
+    "PL-10",
+    "PL-15"
+   ],
+   "gun": "Type 23-3 23mm",
+   "model": "J10_VigorousDragon/J10_VigorousDragon.fbx",
+   "nose": [
+    -1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "J20",
+   "name": "J-20",
+   "faction": "CN",
+   "country": "中國",
+   "generation": "第五代",
+   "role": "匿蹤戰鬥機",
+   "speed": 90,
+   "agility": 82,
+   "durability": 74,
+   "radar": 92,
+   "lockKm": 145,
+   "lockTargets": 8,
+   "payloadKg": 11000,
+   "missiles": [
+    "PL-10",
+    "PL-15"
+   ],
+   "gun": "無",
+   "model": "J20_MightyDragon/J20_MightyDragon.fbx",
+   "nose": [
+    -1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "J11",
+   "name": "J-11",
+   "faction": "CN",
+   "country": "中國",
+   "generation": "第四代",
+   "role": "重型制空戰鬥機",
+   "speed": 88,
+   "agility": 82,
+   "durability": 82,
+   "radar": 72,
+   "lockKm": 90,
+   "lockTargets": 4,
+   "payloadKg": 6000,
+   "missiles": [
+    "PL-8",
+    "PL-12"
+   ],
+   "gun": "GSh-30-1 30mm",
+   "model": "J11_FlankerL/J11_FlankerL.fbx",
+   "nose": [
+    -1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "J16",
+   "name": "J-16",
+   "faction": "CN",
+   "country": "中國",
+   "generation": "四代半",
+   "role": "重型多用途戰鬥機",
+   "speed": 84,
+   "agility": 74,
+   "durability": 84,
+   "radar": 88,
+   "lockKm": 120,
+   "lockTargets": 6,
+   "payloadKg": 12000,
+   "missiles": [
+    "PL-10",
+    "PL-15"
+   ],
+   "gun": "GSh-30-1 30mm",
+   "model": "J16_HiddenDragon/J16_HiddenDragon.fbx",
+   "nose": [
+    -1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "J35",
+   "name": "J-35",
+   "faction": "CN",
+   "country": "中國",
+   "generation": "第五代",
+   "role": "匿蹤戰鬥機",
+   "speed": 80,
+   "agility": 82,
+   "durability": 70,
+   "radar": 90,
+   "lockKm": 130,
+   "lockTargets": 8,
+   "payloadKg": 8000,
+   "missiles": [
+    "PL-10",
+    "PL-15"
+   ],
+   "gun": "無",
+   "model": "J35_Gyrfalcon/J35_Gyrfalcon.fbx",
+   "nose": [
+    -1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "SU27",
+   "name": "Su-27 Flanker",
+   "faction": "RU",
+   "country": "俄羅斯",
+   "generation": "第四代",
+   "role": "重型制空戰鬥機",
+   "speed": 88,
+   "agility": 86,
+   "durability": 84,
+   "radar": 68,
+   "lockKm": 80,
+   "lockTargets": 2,
+   "payloadKg": 4400,
+   "missiles": [
+    "R-73",
+    "R-27"
+   ],
+   "gun": "GSh-30-1 30mm",
+   "model": "Su27_Flanker/69VRQNWW8I5RAT9LMML30Z6X0.obj",
+   "nose": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    1,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "MIG29",
+   "name": "MiG-29",
+   "faction": "RU",
+   "country": "俄羅斯",
+   "generation": "第四代",
+   "role": "輕型制空戰鬥機",
+   "speed": 82,
+   "agility": 88,
+   "durability": 66,
+   "radar": 60,
+   "lockKm": 65,
+   "lockTargets": 2,
+   "payloadKg": 3500,
+   "missiles": [
+    "R-73",
+    "R-27"
+   ],
+   "gun": "GSh-30-1 30mm",
+   "model": "MiG29/MiG29.fbx",
+   "nose": [
+    0,
+    0,
+    1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "MIG31",
+   "name": "MiG-31",
+   "faction": "RU",
+   "country": "俄羅斯",
+   "generation": "第四代",
+   "role": "高速攔截機",
+   "speed": 100,
+   "agility": 30,
+   "durability": 86,
+   "radar": 92,
+   "lockKm": 180,
+   "lockTargets": 6,
+   "payloadKg": 9000,
+   "missiles": [
+    "R-73",
+    "R-33",
+    "R-37M"
+   ],
+   "gun": "GSh-6-23M 23mm",
+   "model": "MiG31/MiG31.fbx",
+   "nose": [
+    0,
+    0,
+    1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "SU57",
+   "name": "Su-57",
+   "faction": "RU",
+   "country": "俄羅斯",
+   "generation": "第五代",
+   "role": "匿蹤戰鬥機",
+   "speed": 90,
+   "agility": 94,
+   "durability": 72,
+   "radar": 90,
+   "lockKm": 140,
+   "lockTargets": 8,
+   "payloadKg": 10000,
+   "missiles": [
+    "R-74M",
+    "R-77M"
+   ],
+   "gun": "GSh-30-1 30mm",
+   "model": "Su57/Su57.fbx",
+   "nose": [
+    0,
+    0,
+    1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "SU34",
+   "name": "Su-34",
+   "faction": "RU",
+   "country": "俄羅斯",
+   "generation": "四代半",
+   "role": "戰鬥轟炸機",
+   "speed": 70,
+   "agility": 52,
+   "durability": 96,
+   "radar": 76,
+   "lockKm": 100,
+   "lockTargets": 4,
+   "payloadKg": 8000,
+   "missiles": [
+    "R-73",
+    "R-77",
+    "Kh-31"
+   ],
+   "gun": "GSh-30-1 30mm",
+   "model": "Su34/Su34.fbx",
+   "nose": [
+    0,
+    0,
+    1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "TYPHOON",
+   "name": "Eurofighter Typhoon",
+   "faction": "EU",
+   "country": "歐洲（多國）",
+   "generation": "四代半",
+   "role": "多用途戰鬥機",
+   "speed": 90,
+   "agility": 92,
+   "durability": 72,
+   "radar": 86,
+   "lockKm": 120,
+   "lockTargets": 6,
+   "payloadKg": 7500,
+   "missiles": [
+    "IRIS-T",
+    "AIM-120C",
+    "Meteor"
+   ],
+   "gun": "BK-27 27mm",
+   "model": "Eurofighter_Typhoon/Eurofighter_Typhoon.obj",
+   "nose": [
+    -1,
+    0,
+    0
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "RAFALE",
+   "name": "Dassault Rafale",
+   "faction": "EU",
+   "country": "法國",
+   "generation": "四代半",
+   "role": "多用途戰鬥機",
+   "speed": 82,
+   "agility": 90,
+   "durability": 74,
+   "radar": 86,
+   "lockKm": 115,
+   "lockTargets": 8,
+   "payloadKg": 9500,
+   "missiles": [
+    "MICA IR",
+    "MICA EM",
+    "Meteor"
+   ],
+   "gun": "30M791 30mm",
+   "model": "Rafale/Rafale.fbx",
+   "nose": [
+    0,
+    0,
+    1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "GRIPEN",
+   "name": "JAS 39 Gripen",
+   "faction": "EU",
+   "country": "瑞典",
+   "generation": "四代半",
+   "role": "輕型戰鬥機",
+   "speed": 78,
+   "agility": 89,
+   "durability": 58,
+   "radar": 80,
+   "lockKm": 110,
+   "lockTargets": 4,
+   "payloadKg": 5300,
+   "missiles": [
+    "IRIS-T",
+    "AIM-120C",
+    "Meteor"
+   ],
+   "gun": "BK-27 27mm",
+   "model": "Gripen/Gripen.fbx",
+   "nose": [
+    0,
+    0,
+    1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "M2000",
+   "name": "Mirage 2000",
+   "faction": "EU",
+   "country": "法國",
+   "generation": "第四代",
+   "role": "三角翼戰鬥機",
+   "speed": 84,
+   "agility": 83,
+   "durability": 60,
+   "radar": 65,
+   "lockKm": 70,
+   "lockTargets": 2,
+   "payloadKg": 6300,
+   "missiles": [
+    "Magic 2",
+    "Super 530D",
+    "MICA"
+   ],
+   "gun": "DEFA 554 30mm",
+   "model": "Mirage2000/Mirage2000.fbx",
+   "nose": [
+    0,
+    0,
+    1
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ]
+  }
+ ]
+}
