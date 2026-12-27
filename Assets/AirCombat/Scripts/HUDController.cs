@@ -478,7 +478,7 @@ public class HUDController : MonoBehaviour
             "滑鼠右鍵 / Space　導彈（需完成鎖定）",
             "1 / 2　切換機砲 / 導彈",
             "C　釋放誘導彈",
-            "F-14　Tab 切換機翼（展開較靈活／後掠速度較快）",
+            "F-14　Tab 切換機翼（展開可低速飛行／後掠速度較快）",
             "Esc　暫停"
         };
         for (int i = 0; i < lines.Length; i++)

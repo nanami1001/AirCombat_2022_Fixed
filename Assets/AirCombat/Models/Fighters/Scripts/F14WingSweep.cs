@@ -62,11 +62,11 @@ public class F14WingSweep : MonoBehaviour
         Turn(wingR, baseR, spread);
     }
 
-    // 繞機身垂直軸旋轉，方向依機翼在機身哪一側決定
+    // 繞機身局部垂直軸旋轉，讓機翼保持水平，只改變後掠角。
     void Turn(Transform wing, Quaternion baseRot, float spread)
     {
         float side = Mathf.Sign(transform.InverseTransformPoint(wing.position).x);
-        Vector3 axis = wing.parent.InverseTransformDirection(transform.forward);
+        Vector3 axis = wing.parent.InverseTransformDirection(transform.up);
         wing.localRotation = Quaternion.AngleAxis(-side * spread, axis) * baseRot;
     }
 }

@@ -38,7 +38,21 @@ public class AircraftController : MonoBehaviour
     {
         if (Mathf.Approximately(direction, 0)) return;
         float increment = Mathf.Max(maxSpeed * .05f, 4f);
-        TargetSpeed = Mathf.Clamp(TargetSpeed + Mathf.Sign(direction) * increment, minSpeed, maxSpeed);
+        float effectiveMinSpeed, effectiveMaxSpeed;
+        GetSpeedEnvelope(out effectiveMinSpeed, out effectiveMaxSpeed);
+        TargetSpeed = Mathf.Clamp(TargetSpeed + Mathf.Sign(direction) * increment,
+            effectiveMinSpeed, effectiveMaxSpeed);
+    }
+
+    void GetSpeedEnvelope(out float effectiveMinSpeed, out float effectiveMaxSpeed)
+    {
+        float normalizedLoad = Mathf.Clamp01(LoadRatio);
+        float loadSpeedScale = 1 - .25f * normalizedLoad;
+        float sweep = wingSweep ? wingSweep.SweepRatio : 1f;
+        float wingSpeedScale = wingSweep ? Mathf.Lerp(.85f, 1.12f, sweep) : 1f;
+        float wingMinSpeedScale = wingSweep ? Mathf.Lerp(.7f, 1f, sweep) : 1f;
+        effectiveMaxSpeed = maxSpeed * loadSpeedScale * wingSpeedScale;
+        effectiveMinSpeed = Mathf.Min(minSpeed * wingMinSpeedScale, effectiveMaxSpeed);
     }
 
     void ConfigureVisuals(FighterData spec)
@@ -84,12 +98,10 @@ public class AircraftController : MonoBehaviour
         float normalizedLoad = Mathf.Clamp01(LoadRatio);
         float agility = 1 - .35f * normalizedLoad;
         float accelerationScale = 1 - .25f * normalizedLoad;
-        float speedScale = 1 - .25f * normalizedLoad;
         float sweep = wingSweep ? wingSweep.SweepRatio : 1f;
-        float wingSpeedScale = wingSweep ? Mathf.Lerp(.85f, 1.12f, sweep) : 1f;
         float wingHandlingScale = wingSweep ? Mathf.Lerp(1.25f, .8f, sweep) : 1f;
-        float effectiveMaxSpeed = maxSpeed * speedScale * wingSpeedScale;
-        float effectiveMinSpeed = Mathf.Min(minSpeed, effectiveMaxSpeed);
+        float effectiveMinSpeed, effectiveMaxSpeed;
+        GetSpeedEnvelope(out effectiveMinSpeed, out effectiveMaxSpeed);
         TargetSpeed = Mathf.Clamp(TargetSpeed + throttle * acceleration * accelerationScale * dt,
             effectiveMinSpeed, effectiveMaxSpeed);
         Speed = Mathf.MoveTowards(Speed, TargetSpeed, acceleration * accelerationScale * dt);
