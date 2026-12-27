@@ -2,16 +2,27 @@ using UnityEngine;
 
 public sealed class CountermeasureController : MonoBehaviour
 {
-    public const int Capacity = 3;
     public const float BoostDuration = 8f;
     const float HitChanceBonus = .25f;
 
-    int remaining = Capacity;
+    public int Capacity { get; private set; } = 3;
+    int remaining = 3;
     float boostUntil;
 
     public int Remaining => remaining;
     public bool BoostActive => Time.time < boostUntil;
     public float BoostTimeRemaining => Mathf.Max(0, boostUntil - Time.time);
+
+    public void Configure(FighterData fighter)
+    {
+        int durability = fighter ? fighter.Durability : 0;
+        if (durability <= 0 && fighter) durability = Mathf.RoundToInt(fighter.MaxHP);
+
+        Capacity = durability >= 85 ? 6 :
+            durability >= 75 ? 5 :
+            durability >= 65 ? 4 : 3;
+        remaining = Capacity;
+    }
 
     public bool TryDeploy()
     {

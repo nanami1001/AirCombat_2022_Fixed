@@ -1685,7 +1685,7 @@ public class HUDController : MonoBehaviour
         if (player.Reload > 0)
             weaponText.text += $"\n導彈裝填　{player.Reload:0.0}s";
         if (countermeasure)
-            countermeasureText.text = $"誘導彈　{countermeasure.Remaining}/{CountermeasureController.Capacity}";
+            countermeasureText.text = $"誘導彈　{countermeasure.Remaining}/{countermeasure.Capacity}";
         else
             countermeasureText.text = "";
 

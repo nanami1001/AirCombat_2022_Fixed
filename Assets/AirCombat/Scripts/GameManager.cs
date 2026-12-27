@@ -466,7 +466,7 @@ public class GameManager : MonoBehaviour
         root.name = name;
         root.GetComponent<AircraftController>().Configure(spec);
         root.GetComponent<HealthSystem>().Init(spec.MaxHP);
-        root.AddComponent<CountermeasureController>();
+        root.AddComponent<CountermeasureController>().Configure(spec);
         foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
         {
             renderer.enabled = true;
