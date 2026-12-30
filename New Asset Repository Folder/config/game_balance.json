@@ -1,0 +1,14 @@
+{
+ "ai": {"maxSlots":5,"pressureSeconds":8,"loseLockSeconds":3,"noNewSlotSeconds":6,"replaceDelaySeconds":3,"releasedPenaltySeconds":5,"incomingHintSeconds":2},
+ "compensation": [
+  {"enemies":1,"multiplier":1,  "flares":4, "missileS":8, "missileM":6, "missileH":3, "gun20":240,"gun25":180,"gun30":120},
+  {"enemies":2,"multiplier":2,  "flares":8, "missileS":16,"missileM":12,"missileH":6, "gun20":480,"gun25":360,"gun30":240},
+  {"enemies":3,"multiplier":2.5,"flares":10,"missileS":20,"missileM":15,"missileH":8, "gun20":600,"gun25":450,"gun30":300},
+  {"enemies":4,"multiplier":3,  "flares":12,"missileS":24,"missileM":18,"missileH":9, "gun20":720,"gun25":540,"gun30":360},
+  {"enemies":5,"multiplier":4,  "flares":16,"missileS":32,"missileM":24,"missileH":12,"gun20":960,"gun25":720,"gun30":480}
+ ],
+ "missileClass": {"S":["AIM-9","AIM-9X"],"M":["AIM-7","AIM-120C"],"H":["AIM-54"]},
+ "coop": {"minEnemies":2,"maxEnemies":4,"defaultEnemies":2,"friendlyFire":false},
+ "formation": {"wingLateral":40,"wingBack":30,"ownCenterX":40,"enemyCenterX":-40,"teamSpeed":90,"secondsAtClosingSpeed":6,"countdownSeconds":3,"battleRadius":1500},
+ "firstPerson": {"verticalFov":60,"nearClip":0.05,"toggleKey":"V","targetKey":"T"}
+}

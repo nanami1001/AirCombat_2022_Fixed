@@ -39,6 +39,11 @@ public class EnemyAI : MonoBehaviour
     void Update()
     {
         craft.steer = null; craft.throttle = 0;
+        if (health && health.Dead)
+        {
+            if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, false);
+            return;
+        }
         if (!GameManager.I.CanFight)
         {
             if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, false);
@@ -57,7 +62,22 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        var player = weapons.target.transform;
+        GameManager game = GameManager.I;
+        if (!game.Player)
+        {
+            if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, false);
+            return;
+        }
+        bool isAttackAircraft = game.CanEnemyAttack(weapons);
+        HealthSystem playerHealth = game.GetEnemyTarget(weapons);
+        if (!playerHealth)
+        {
+            if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, false);
+            return;
+        }
+        Transform player = playerHealth.transform;
+        AircraftController playerAircraft = playerHealth.GetComponent<AircraftController>();
+        weapons.target = isAttackAircraft ? playerHealth : null;
         Vector3 to = player.position - transform.position;
         float dist = to.magnitude;
 
@@ -99,15 +119,30 @@ public class EnemyAI : MonoBehaviour
         }
 
         // 瞄準玩家前方一小段距離
-        craft.steer = to + player.forward * player.GetComponent<AircraftController>().Speed * (dist / 900f);
+        Vector3 supportOffset = isAttackAircraft
+            ? Vector3.zero
+            : player.right * (Mathf.Sign(transform.position.x - player.position.x) * 180f);
+        Vector3 separation = Vector3.zero;
+        foreach (WeaponController other in game.Enemies)
+        {
+            if (!other || other == weapons) continue;
+            Vector3 away = transform.position - other.transform.position;
+            float distance = away.magnitude;
+            if (distance > 0.01f && distance < 140f)
+                separation += away.normalized * (140f - distance);
+        }
+        craft.steer = to + supportOffset +
+            player.forward * (playerAircraft ? playerAircraft.Speed : 0) * (dist / 900f) +
+            separation * 2f;
         float pursuitThreshold = Mathf.Lerp(275f, 500f, 1f - attackAggression);
         craft.throttle = dist > pursuitThreshold ? attackAggression : -attackAggression;
 
-        bool firingGun = GameManager.I.EnemyCanAttack &&
+        bool firingGun = isAttackAircraft && GameManager.I.EnemyCanAttack &&
             dist < 450 && Vector3.Angle(transform.forward, to) < 5;
         if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, firingGun);
         if (firingGun) weapons.FireGun();
-        if (GameManager.I.EnemyCanAttack && weapons.Locked && Time.time > nextMissile && dist > 200)
+        if (isAttackAircraft && GameManager.I.EnemyCanAttack &&
+            weapons.Locked && Time.time > nextMissile && dist > 200)
         {
             weapons.FireMissile();
             nextMissile = Time.time + missileInterval;

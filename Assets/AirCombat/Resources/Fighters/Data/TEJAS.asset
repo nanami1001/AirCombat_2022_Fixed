@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: TEJAS
+  m_EditorClassIdentifier: 
+  Id: TEJAS
+  DisplayName: HAL Tejas
+  ModelPrefab: {fileID: 2161016751448439756, guid: fd90187d813db7d4dae33c662545c3e2, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/TEJAS.prefab
+  Faction: OT
+  Country: "\u5370\u5EA6"
+  Generation: "\u7B2C\u56DB\u4EE3"
+  Role: "\u8F15\u578B\u591A\u7528\u9014\u6230\u9B25\u6A5F"
+  Speed: 78
+  Agility: 84
+  Durability: 64
+  MinSpeed: 50
+  CanHover: 0
+  InvertCameraVertical: 0
+  IsYamato: 0
+  Radar: 75
+  LockDistanceKm: 90
+  LockTargets: 4
+  Missiles:
+  - AIM-9
+  - AIM-120C
+  Maneuvers: []
+  Afterburner: 0
+  GunName: GSh-23 23mm
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 64
+  MaxSpeed: 78
+  RollSpeed: 113
+  PitchSpeed: 81.200005
+  PayloadLimit: 4000
+  CountermeasureCount: 4
+  ModelForwardYaw: 0
+  Description: "\u8F15\u578B\u591A\u7528\u9014\u6230\u9B25\u6A5F"
+  SortOrder: 24

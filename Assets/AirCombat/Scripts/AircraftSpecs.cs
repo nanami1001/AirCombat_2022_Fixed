@@ -4,6 +4,10 @@ using UnityEngine;
 public static class AircraftSpecs
 {
     public const float ModelSize = 10f;
+    public const float YamatoModelSize = 333f;
+
+    public static float ModelSizeFor(FighterData fighter) =>
+        fighter && fighter.IsYamato ? YamatoModelSize : ModelSize;
 
     // 機頭方向到目標的最大夾角（半角）。遊戲平衡值，不是真實性能。
     public static float LockAngle(string id) => id switch

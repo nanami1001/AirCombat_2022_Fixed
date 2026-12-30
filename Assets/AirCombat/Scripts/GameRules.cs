@@ -52,10 +52,15 @@ public static class GameRules
         public string Name;
         public float EnemyDamage, EnemyAccuracy, LockTime, MissileInterval, EvadeChance, AimSpread;
         public float AIReaction, AIManeuverability, AttackAggression, PlayerLockTolerance;
+        public float PlayerSpeedMultiplier, EnemySpeedMultiplier, PlayerOilLeakChanceMultiplier;
+        public float CountermeasureDuration, CountermeasureHitChanceBonus;
 
         public DifficultySpec(string name, float enemyDamage, float enemyAccuracy, float lockTime,
             float missileInterval, float evadeChance, float aimSpread, float aiReaction,
-            float aiManeuverability, float attackAggression, float playerLockTolerance)
+            float aiManeuverability, float attackAggression, float playerLockTolerance,
+            float playerSpeedMultiplier, float enemySpeedMultiplier,
+            float playerOilLeakChanceMultiplier, float countermeasureDuration,
+            float countermeasureHitChanceBonus)
         {
             Name = name;
             EnemyDamage = enemyDamage;
@@ -68,6 +73,11 @@ public static class GameRules
             AIManeuverability = aiManeuverability;
             AttackAggression = attackAggression;
             PlayerLockTolerance = playerLockTolerance;
+            PlayerSpeedMultiplier = playerSpeedMultiplier;
+            EnemySpeedMultiplier = enemySpeedMultiplier;
+            PlayerOilLeakChanceMultiplier = playerOilLeakChanceMultiplier;
+            CountermeasureDuration = countermeasureDuration;
+            CountermeasureHitChanceBonus = countermeasureHitChanceBonus;
         }
     }
 
@@ -87,10 +97,55 @@ public static class GameRules
 
     public static readonly DifficultySpec[] Difficulties =
     {
-        new DifficultySpec("簡單", .30f, .45f, 1.25f, 22, .04f, .30f, 2.5f, .45f, .45f, 1.5f),
-        new DifficultySpec("普通", .55f, .65f, 1.1f, 16, .12f, .45f, 1.6f, .68f, .62f, 1.25f),
-        new DifficultySpec("困難", .78f, .82f, 1f, 11, .25f, .7f, 1f, .88f, .82f, 1.1f)
+        new DifficultySpec("簡單", .20f, .35f, 1.3f, 24, .03f, .6f, 3.2f, .35f, .35f, 1.55f,
+            .75f, .75f, .25f, 8f, .25f),
+        new DifficultySpec("普通", .40f, .50f, 1.2f, 20, .08f, .75f, 2.6f, .50f, .50f, 1.35f,
+            .75f, .75f, .40f, 8f, .25f),
+        new DifficultySpec("困難", .60f, .65f, 1.1f, 16, .15f, .9f, 2f, .65f, .65f, 1.2f,
+            .75f, .75f, .60f, 8f, .25f)
     };
+
+    public static float CountermeasureCompensationForEnemyCount(int enemyCount)
+    {
+        switch (Mathf.Clamp(enemyCount, 1, 5))
+        {
+            case 2: return 2f;
+            case 3: return 2.5f;
+            case 4: return 3f;
+            case 5: return 4f;
+            default: return 1f;
+        }
+    }
+
+    public static int MissileCompensationForEnemyCount(int missileClass, int enemyCount)
+    {
+        int[,] counts =
+        {
+            { 8, 6, 3 },
+            { 16, 12, 6 },
+            { 20, 15, 8 },
+            { 24, 18, 9 },
+            { 32, 24, 12 }
+        };
+        int row = Mathf.Clamp(enemyCount, 1, 5) - 1;
+        int column = Mathf.Clamp(missileClass, 0, 2);
+        return counts[row, column];
+    }
+
+    public static int GunAmmoCompensationForEnemyCount(int gunClass, int enemyCount)
+    {
+        int[,] counts =
+        {
+            { 240, 180, 120 },
+            { 480, 360, 240 },
+            { 600, 450, 300 },
+            { 720, 540, 360 },
+            { 960, 720, 480 }
+        };
+        int row = Mathf.Clamp(enemyCount, 1, 5) - 1;
+        int column = Mathf.Clamp(gunClass, 0, 2);
+        return counts[row, column];
+    }
 
     public static float LoadoutWeight(int gun, int missile, int count)
     {

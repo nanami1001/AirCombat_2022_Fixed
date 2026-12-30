@@ -1,0 +1,6 @@
+old_path,new_path,reason,engine_reference_status
+Assets/AirCombat/Models/Fighters/eurofighter-typhoon.fbx,Assets/AirCombat/Models/Fighters/EU/TYPHOON/TYPHOON.obj,organized fighter source; verify prefab dependency,not a verified byte-identical rename
+Assets/AirCombat/Models/Fighters/F14_Tomcat.obj,Assets/AirCombat/Models/Fighters/US/F14/F14.obj,organized fighter source; verify prefab dependency,not a verified byte-identical rename
+Assets/AirCombat/Models/Fighters/F4_PhantomII.obj,Assets/AirCombat/Models/Fighters/US/F4/F4.obj,organized fighter source; verify prefab dependency,not a verified byte-identical rename
+Assets/AirCombat/Models/Fighters/f-a-18e_super_hornet_usa.fbx,Assets/AirCombat/Models/Fighters/US/FA18E/FA18E.fbx,organized fighter source; verify prefab dependency,not a verified byte-identical rename
+Assets/AirCombat/Models/Fighters/Su27_Flanker/Su27_Flanker.obj,Assets/AirCombat/Models/Fighters/RU/SU27/SU27.obj,organized fighter source; verify prefab dependency,not a verified byte-identical rename

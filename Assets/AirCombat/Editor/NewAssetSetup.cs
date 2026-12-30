@@ -69,7 +69,7 @@ public sealed class NewAssetSetup : AssetPostprocessor
     }
 
     [MenuItem("空戰/建立特效材質")]
-    static void CreateMaterials()
+    public static void CreateMaterials()
     {
         Shader blend = Shader.Find("Legacy Shaders/Particles/Alpha Blended");
         Shader add = Shader.Find("Legacy Shaders/Particles/Additive");
@@ -83,6 +83,12 @@ public sealed class NewAssetSetup : AssetPostprocessor
             string path = VfxDir + "/Materials/" + name + ".mat";
             if (AssetDatabase.LoadAssetAtPath<Material>(path)) continue;
             var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(VfxDir + "/" + name + ".png");
+            if (!texture)
+            {
+                Debug.LogError("Cannot create VFX material: texture is missing at " +
+                    VfxDir + "/" + name + ".png");
+                continue;
+            }
             bool glow = name == "fire_loop_4x4" || name == "flash" || name == "afterburner_flame";
             var material = new Material(glow ? add : blend) { mainTexture = texture };
             AssetDatabase.CreateAsset(material, path);

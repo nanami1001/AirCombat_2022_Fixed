@@ -82,6 +82,7 @@
     "PL-8": "msl_s",
     "PL-10": "msl_s",
     "R-73": "msl_s",
+    "R-60": "msl_s",
     "R-74M": "msl_s",
     "IRIS-T": "msl_s",
     "Magic 2": "msl_s",
@@ -271,6 +272,37 @@
     {
       "fighterId": "M2000",
       "gun": "gun_30",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "AV8B_HARRIER",
+      "gun": "gun_25",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "YAK38",
+      "gun": "gun_25",
+      "missiles": [
+        "msl_s"
+      ]
+    },
+    {
+      "fighterId": "F2",
+      "gun": "gun_20",
+      "missiles": [
+        "msl_s",
+        "msl_m"
+      ]
+    },
+    {
+      "fighterId": "TEJAS",
+      "gun": "gun_25",
       "missiles": [
         "msl_s",
         "msl_m"

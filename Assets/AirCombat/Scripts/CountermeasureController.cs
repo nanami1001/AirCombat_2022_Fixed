@@ -2,30 +2,33 @@ using UnityEngine;
 
 public sealed class CountermeasureController : MonoBehaviour
 {
-    public const float BoostDuration = 8f;
-    const float HitChanceBonus = .25f;
-
-    public int Capacity { get; private set; } = 3;
-    int remaining = 3;
+    public int Capacity { get; private set; } = 4;
+    int remaining = 4;
     float boostUntil;
 
     public int Remaining => remaining;
     public bool BoostActive => Time.time < boostUntil;
     public float BoostTimeRemaining => Mathf.Max(0, boostUntil - Time.time);
 
-    public static int CapacityFor(FighterData fighter)
+    public static int CapacityFor(FighterData fighter, int enemyCount = 1)
     {
-        int durability = fighter ? fighter.Durability : 0;
-        if (durability <= 0 && fighter) durability = Mathf.RoundToInt(fighter.MaxHP);
-
-        return durability >= 85 ? 6 :
-            durability >= 75 ? 5 :
-            durability >= 65 ? 4 : 3;
+        int baseCount = fighter && fighter.CountermeasureCount > 0
+            ? fighter.CountermeasureCount
+            : 4;
+        float compensation = GameRules.CountermeasureCompensationForEnemyCount(enemyCount);
+        return Mathf.CeilToInt(baseCount * compensation);
     }
 
-    public void Configure(FighterData fighter)
+    public void Configure(FighterData fighter, int enemyCount = 1)
     {
-        Capacity = CapacityFor(fighter);
+        Capacity = CapacityFor(fighter, enemyCount);
+        remaining = Capacity;
+    }
+
+    public void ApplyCombatCompensation(int enemyCount)
+    {
+        Capacity = Mathf.CeilToInt(4f *
+            GameRules.CountermeasureCompensationForEnemyCount(enemyCount));
         remaining = Capacity;
     }
 
@@ -43,8 +46,9 @@ public sealed class CountermeasureController : MonoBehaviour
         }
 
         remaining--;
-        boostUntil = Mathf.Max(boostUntil, Time.time) + BoostDuration;
-        weapons.ApplyMissileHitChanceBoost(HitChanceBonus, boostUntil);
+        GameRules.DifficultySpec difficulty = GameManager.I.DifficultySettings;
+        boostUntil = Mathf.Max(boostUntil, Time.time) + difficulty.CountermeasureDuration;
+        weapons.ApplyMissileHitChanceBoost(difficulty.CountermeasureHitChanceBonus, boostUntil);
         Effect.CountermeasureFlare(transform.position - transform.forward * 4);
         Sfx.PlayAt("countermeasure_release", transform.position);
         NetworkAircraft networkAircraft = GetComponent<NetworkAircraft>();

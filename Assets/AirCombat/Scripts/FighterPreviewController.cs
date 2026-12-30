@@ -65,7 +65,8 @@ public sealed class FighterPreviewController : MonoBehaviour
 
         Transform modelRoot = model.transform.Find("ModelRoot");
         if (modelRoot)
-            ModelLoader.Fit(model.transform, modelRoot, fighter.ModelCorrection, AircraftSpecs.ModelSize);
+            ModelLoader.Fit(model.transform, modelRoot, fighter.ModelCorrection,
+                AircraftSpecs.ModelSizeFor(fighter));
         model.transform.localRotation = Quaternion.Euler(0, 25, 0);
 
         Bounds bounds = GetRendererBounds(model);
@@ -115,7 +116,8 @@ public sealed class FighterPreviewController : MonoBehaviour
 
         Transform modelRoot = model.transform.Find("ModelRoot");
         if (modelRoot)
-            ModelLoader.Fit(model.transform, modelRoot, fighter.ModelCorrection, AircraftSpecs.ModelSize);
+            ModelLoader.Fit(model.transform, modelRoot, fighter.ModelCorrection,
+                AircraftSpecs.ModelSizeFor(fighter));
         model.transform.localRotation = Quaternion.Euler(0, 130, 0);
 
         Bounds bounds = GetRendererBounds(model);
@@ -277,7 +279,7 @@ public sealed class FighterPreviewController : MonoBehaviour
         Transform modelRoot = previewRoot.transform.Find("ModelRoot");
         if (modelRoot)
             ModelLoader.Fit(previewRoot.transform, modelRoot,
-                fighter.ModelCorrection, AircraftSpecs.ModelSize);
+                fighter.ModelCorrection, AircraftSpecs.ModelSizeFor(fighter));
         previewRoot.transform.localPosition = Vector3.zero;
         previewRoot.transform.localRotation = Quaternion.Euler(0, 25, 0);
         previewRoot.transform.localScale = Vector3.one * .92f;

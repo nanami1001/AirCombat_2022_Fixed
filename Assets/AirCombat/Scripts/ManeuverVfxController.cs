@@ -3,7 +3,6 @@ using UnityEngine;
 
 public sealed class ManeuverVfxController : MonoBehaviour
 {
-    const string ParticleShaderName = "Legacy Shaders/Particles/Alpha Blended";
     readonly List<Material> ownedMaterials = new List<Material>();
     TrailRenderer leftTrail, rightTrail;
     ParticleSystem leftFlame, rightFlame, leftHeat, rightHeat;
@@ -68,13 +67,14 @@ public sealed class ManeuverVfxController : MonoBehaviour
             new[] { new GradientAlphaKey(.72f, 0), new GradientAlphaKey(0, 1) });
         trail.colorGradient = gradient;
         Texture2D texture = Resources.Load<Texture2D>("VFX/contrail_tile");
-        Shader shader = Shader.Find(ParticleShaderName);
-        if (!texture || !shader)
+        Material material = Effect.CreateVfxMaterial("contrail_tile");
+        if (!texture || !material)
         {
-            Debug.LogError("Wingtip contrail requires VFX/contrail_tile and the Built-in particle shader.", this);
+            if (material) Destroy(material);
+            Debug.LogError("Wingtip contrail requires VFX/contrail_tile and its Resources material.", this);
             return trail;
         }
-        Material material = new Material(shader) { mainTexture = texture };
+        material.mainTexture = texture;
         ownedMaterials.Add(material);
         trail.sharedMaterial = material;
         return trail;
@@ -105,14 +105,15 @@ public sealed class ManeuverVfxController : MonoBehaviour
         shape.enabled = false;
         var renderer = particles.GetComponent<ParticleSystemRenderer>();
         Texture2D texture = Resources.Load<Texture2D>("VFX/" + textureName);
-        Shader shader = Shader.Find(ParticleShaderName);
-        if (!texture || !shader)
+        Material material = Effect.CreateVfxMaterial(textureName);
+        if (!texture || !material)
         {
+            if (material) Destroy(material);
             Debug.LogError("Afterburner flame requires VFX/" + textureName +
-                " and the Built-in particle shader.", this);
+                " and its Resources material.", this);
             return particles;
         }
-        Material material = new Material(shader) { mainTexture = texture };
+        material.mainTexture = texture;
         ownedMaterials.Add(material);
         renderer.sharedMaterial = material;
         ConfigureSpriteSheet(particles, 4);

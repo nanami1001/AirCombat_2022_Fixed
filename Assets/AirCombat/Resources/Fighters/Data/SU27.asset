@@ -23,6 +23,10 @@ MonoBehaviour:
   Speed: 88
   Agility: 86
   Durability: 84
+  MinSpeed: 50
+  CanHover: 0
+  InvertCameraVertical: 0
+  IsYamato: 0
   Radar: 68
   LockDistanceKm: 80
   LockTargets: 2
@@ -42,6 +46,7 @@ MonoBehaviour:
   RollSpeed: 114.5
   PitchSpeed: 82.3
   PayloadLimit: 4400
+  CountermeasureCount: 4
   ModelForwardYaw: 0
   Description: "\u91CD\u578B\u5236\u7A7A\u6230\u9B25\u6A5F"
   SortOrder: 12

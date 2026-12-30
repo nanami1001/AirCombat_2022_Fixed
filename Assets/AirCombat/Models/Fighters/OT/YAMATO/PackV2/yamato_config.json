@@ -1,0 +1,365 @@
+{
+ "id": "yamato",
+ "name": "宇宙戰艦大和號",
+ "region": "其他",
+ "showOnlineWarningOnSelect": true,
+ "mobility": 100,
+ "ammo": "infinite",
+ "health": 114514,
+ "speedRangePercent": [
+  0,
+  100
+ ],
+ "mainGun": {
+  "input": "mouse_left",
+  "cooldownSec": 5,
+  "damage": 50,
+  "hitType": "hitscan",
+  "sound": "audio/main_gun.wav",
+  "impactSound": "audio/impact.wav"
+ },
+ "antiAir": {
+  "input": "toggle",
+  "count": 24,
+  "damagePerHit": 5,
+  "directions": "每門砲每次射擊在完整球面隨機取方向",
+  "projectile": "reuse_aircraft_machinegun",
+  "sound": "reuse_aircraft_machinegun"
+ },
+ "bowCannon": {
+  "input": "same_as_missile",
+  "requiresLock": true,
+  "homing": false,
+  "cooldownSec": 15,
+  "damage": 676767,
+  "hitType": "hitscan_line",
+  "chargeSound": "audio/bow_charge.wav",
+  "sound": "audio/bow_fire.wav",
+  "impactSound": "audio/impact.wav"
+ },
+ "model": {
+  "file": "model/Yamato.fbx",
+  "lengthMeters": 333,
+  "coordinates": "Unity 本地座標: +Z 艦艏, +Y 上"
+ },
+ "mounts": {
+  "main_gun_muzzles": [
+   {
+    "turret": "A",
+    "pos": [
+     -3.1,
+     17.5,
+     92.3
+    ],
+    "dir": [
+     0,
+     0,
+     1
+    ]
+   },
+   {
+    "turret": "A",
+    "pos": [
+     0.0,
+     17.9,
+     92.3
+    ],
+    "dir": [
+     0,
+     0,
+     1
+    ]
+   },
+   {
+    "turret": "A",
+    "pos": [
+     3.1,
+     17.3,
+     92.3
+    ],
+    "dir": [
+     0,
+     0,
+     1
+    ]
+   },
+   {
+    "turret": "B",
+    "pos": [
+     -3.1,
+     22.1,
+     60.2
+    ],
+    "dir": [
+     0,
+     0,
+     1
+    ]
+   },
+   {
+    "turret": "B",
+    "pos": [
+     0.0,
+     22.5,
+     60.2
+    ],
+    "dir": [
+     0,
+     0,
+     1
+    ]
+   },
+   {
+    "turret": "B",
+    "pos": [
+     3.1,
+     21.9,
+     60.2
+    ],
+    "dir": [
+     0,
+     0,
+     1
+    ]
+   },
+   {
+    "turret": "C_aft",
+    "pos": [
+     -3.1,
+     19.7,
+     -101.1
+    ],
+    "dir": [
+     0,
+     0,
+     -1
+    ]
+   },
+   {
+    "turret": "C_aft",
+    "pos": [
+     0.0,
+     20.3,
+     -101.1
+    ],
+    "dir": [
+     0,
+     0,
+     -1
+    ]
+   },
+   {
+    "turret": "C_aft",
+    "pos": [
+     3.1,
+     19.9,
+     -101.1
+    ],
+    "dir": [
+     0,
+     0,
+     -1
+    ]
+   }
+  ],
+  "aa_guns": [
+   {
+    "id": 1,
+    "pos": [
+     -14.5,
+     17.4,
+     18.2
+    ]
+   },
+   {
+    "id": 2,
+    "pos": [
+     -10.0,
+     20.8,
+     12.7
+    ]
+   },
+   {
+    "id": 3,
+    "pos": [
+     -14.5,
+     15.2,
+     7.3
+    ]
+   },
+   {
+    "id": 4,
+    "pos": [
+     -10.0,
+     20.8,
+     1.8
+    ]
+   },
+   {
+    "id": 5,
+    "pos": [
+     -14.5,
+     15.1,
+     -3.6
+    ]
+   },
+   {
+    "id": 6,
+    "pos": [
+     -10.0,
+     54.3,
+     -9.1
+    ]
+   },
+   {
+    "id": 7,
+    "pos": [
+     -14.5,
+     16.0,
+     -14.5
+    ]
+   },
+   {
+    "id": 8,
+    "pos": [
+     -10.0,
+     20.8,
+     -20.0
+    ]
+   },
+   {
+    "id": 9,
+    "pos": [
+     -14.5,
+     14.0,
+     -25.5
+    ]
+   },
+   {
+    "id": 10,
+    "pos": [
+     -10.0,
+     20.8,
+     -30.9
+    ]
+   },
+   {
+    "id": 11,
+    "pos": [
+     -14.5,
+     15.4,
+     -36.4
+    ]
+   },
+   {
+    "id": 12,
+    "pos": [
+     -10.0,
+     31.7,
+     -41.8
+    ]
+   },
+   {
+    "id": 13,
+    "pos": [
+     14.5,
+     16.9,
+     18.2
+    ]
+   },
+   {
+    "id": 14,
+    "pos": [
+     10.0,
+     20.8,
+     12.7
+    ]
+   },
+   {
+    "id": 15,
+    "pos": [
+     14.5,
+     15.4,
+     7.3
+    ]
+   },
+   {
+    "id": 16,
+    "pos": [
+     10.0,
+     20.8,
+     1.8
+    ]
+   },
+   {
+    "id": 17,
+    "pos": [
+     14.5,
+     15.0,
+     -3.6
+    ]
+   },
+   {
+    "id": 18,
+    "pos": [
+     10.0,
+     54.3,
+     -9.1
+    ]
+   },
+   {
+    "id": 19,
+    "pos": [
+     14.5,
+     16.0,
+     -14.5
+    ]
+   },
+   {
+    "id": 20,
+    "pos": [
+     10.0,
+     20.8,
+     -20.0
+    ]
+   },
+   {
+    "id": 21,
+    "pos": [
+     14.5,
+     14.0,
+     -25.5
+    ]
+   },
+   {
+    "id": 22,
+    "pos": [
+     10.0,
+     20.8,
+     -30.9
+    ]
+   },
+   {
+    "id": 23,
+    "pos": [
+     14.5,
+     15.4,
+     -36.4
+    ]
+   },
+   {
+    "id": 24,
+    "pos": [
+     10.0,
+     31.7,
+     -41.8
+    ]
+   }
+  ],
+  "bow_cannon_muzzle": [
+   0.0,
+   18.4,
+   187.8
+  ]
+ }
+}

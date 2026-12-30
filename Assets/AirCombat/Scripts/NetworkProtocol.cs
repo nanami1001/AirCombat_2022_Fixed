@@ -15,6 +15,12 @@ public enum NetworkMessageType
     ReturnToRoom = 10
 }
 
+public enum NetworkMatchMode
+{
+    Versus = 0,
+    Cooperative = 1
+}
+
 public enum NetworkActionKind
 {
     Gun = 1,
@@ -22,7 +28,14 @@ public enum NetworkActionKind
     Countermeasure = 3,
     Maneuver = 4,
     Surrender = 5,
-    WeaponMode = 6
+    WeaponMode = 6,
+    YamatoPrimary = 7,
+    YamatoFinal = 8,
+    YamatoFlakToggle = 9,
+    YamatoFlakVolley = 10,
+    YamatoBowCharge = 11,
+    YamatoBowFire = 12,
+    YamatoPrimaryCharge = 13
 }
 
 [Serializable]
@@ -54,6 +67,9 @@ public sealed class NetworkRoomSnapshot
     public bool hostReplay;
     public bool guestReplay;
     public float battleStartTime;
+    public int matchMode;
+    public int enemyCount = 2;
+    public int battleSeed;
 }
 
 [Serializable]
@@ -72,16 +88,20 @@ public sealed class NetworkPoseState
 public sealed class NetworkActionState
 {
     public long ownerId;
+    public long targetOwnerId;
     public int action;
     public int key;
     public int rollDirection;
     public float startTime;
     public Vector3 startPosition;
     public Quaternion startRotation;
+    public Vector3 aimPoint;
+    public bool hasAimPoint;
     public Vector3 flightDirection;
     public float speed;
     public bool afterburner;
     public bool wingsSwept;
+    public Vector3[] projectileDirections;
 }
 
 [Serializable]
@@ -115,6 +135,11 @@ public sealed class NetworkCombatState
     public float lockProgress;
     public int countermeasures;
     public float countermeasureBoost;
+    public bool yamatoFlakEnabled;
+    public float yamatoPrimaryCooldown;
+    public float yamatoPrimaryChargeRemaining;
+    public float yamatoFinalCooldown;
+    public float yamatoChargeRemaining;
 }
 
 [Serializable]

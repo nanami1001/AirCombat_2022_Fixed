@@ -14,6 +14,10 @@ public sealed class FighterData : ScriptableObject
     public int Speed;
     public int Agility;
     public int Durability;
+    public float MinSpeed = 50;
+    public bool CanHover;
+    public bool InvertCameraVertical;
+    public bool IsYamato;
     public int Radar;
     public int LockDistanceKm;
     public int LockTargets;
@@ -28,8 +32,22 @@ public sealed class FighterData : ScriptableObject
     public float RollSpeed = 120;
     public float PitchSpeed = 70;
     public float PayloadLimit = 1800;
+    [Min(0)] public int CountermeasureCount = 4;
     [Tooltip("Visual-only correction for models whose forward axis differs from +Z.")]
     public float ModelForwardYaw;
+
+    [Header("第一人稱駕駛艙 / HUD")]
+    [Tooltip("駕駛艙錨點相對於 FighterRoot 的位置。優先使用場景中的 CockpitAnchor；沒有時由程式自動建立。")]
+    public Vector3 CockpitLocalPosition = new Vector3(0f, 1.65f, 0.75f);
+    [Tooltip("駕駛艙錨點相對於 FighterRoot 的旋轉。一般保持 0,0,0。")]
+    public Vector3 CockpitLocalEuler = Vector3.zero;
+    [Tooltip("第一人稱駕駛艙模型的區域位置微調。")]
+    public Vector3 CockpitModelLocalPosition = Vector3.zero;
+    [Tooltip("第一人稱駕駛艙模型的區域旋轉微調。")]
+    public Vector3 CockpitModelLocalEuler = Vector3.zero;
+    [Tooltip("第一人稱駕駛艙模型縮放。WaspInterdictor 預設約 0.1。")]
+    [Min(0.001f)] public float CockpitModelScale = 0.1f;
+
     [TextArea] public string Description;
     public int SortOrder;
 

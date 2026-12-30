@@ -60,6 +60,12 @@ public class Effect : MonoBehaviour
         particleSystems.Remove(particles);
     }
 
+    public static Material CreateVfxMaterial(string textureName)
+    {
+        Material source = Resources.Load<Material>("VFX/Materials/" + textureName);
+        return source ? new Material(source) : null;
+    }
+
     public static void ClearTransientEffects()
     {
         for (int i = particleSystems.Count - 1; i >= 0; i--)
@@ -106,12 +112,15 @@ public class Effect : MonoBehaviour
         if (available < 1) return;
         particleCount = Mathf.Clamp(particleCount, 1, available);
         Texture2D texture = Resources.Load<Texture2D>("VFX/" + textureName);
-        Shader shader = Shader.Find("Legacy Shaders/Particles/Alpha Blended");
-        if (!texture || !shader)
+        Material material = CreateVfxMaterial(textureName);
+        if (!texture || !material)
         {
-            Debug.LogError("Cannot play VFX '" + textureName + "': texture or Built-in particle shader is missing.");
+            if (material) Destroy(material);
+            Debug.LogError("Cannot play VFX '" + textureName +
+                "': texture or Resources/VFX/Materials material is missing.");
             return;
         }
+        material.mainTexture = texture;
         particlesReservedThisFrame += particleCount;
 
         var root = new GameObject("VFX " + textureName);
@@ -143,8 +152,6 @@ public class Effect : MonoBehaviour
 
         var renderer = particles.GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
-        var material = new Material(shader);
-        material.mainTexture = texture;
         renderer.sharedMaterial = material;
         if (PlayerPrefs.GetInt("DynamicLights", 1) != 0 &&
             (textureName == "flash" || textureName == "explosion_4x4"))

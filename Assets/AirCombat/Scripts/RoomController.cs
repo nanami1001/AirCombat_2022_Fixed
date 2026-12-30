@@ -15,6 +15,8 @@ public sealed class RoomController : MonoBehaviour
     bool hostReplay;
     bool guestReplay;
     bool networkSelection;
+    NetworkMatchMode matchMode;
+    int enemyCount = 2;
     int revision;
     string lastError;
 
@@ -35,6 +37,8 @@ public sealed class RoomController : MonoBehaviour
     public bool NetworkSelection => networkSelection;
     public bool ReplayVotePending => IsHost ? hostReplay : guestReplay;
     public string LocalPlayerName { get; private set; }
+    public NetworkMatchMode MatchMode => matchMode;
+    public int EnemyCount => enemyCount;
 
     void Awake()
     {
@@ -79,6 +83,8 @@ public sealed class RoomController : MonoBehaviour
         guest = null;
         connected = false;
         hostReplay = guestReplay = false;
+        matchMode = NetworkMatchMode.Versus;
+        enemyCount = 2;
         if (!session.StartHost())
         {
             SetError(session.LastError);
@@ -113,6 +119,8 @@ public sealed class RoomController : MonoBehaviour
         host = null;
         connected = false;
         hostReplay = guestReplay = false;
+        matchMode = NetworkMatchMode.Versus;
+        enemyCount = 2;
         if (!session.StartClient(parsed.ToString()))
         {
             SetError(session.LastError);
@@ -145,6 +153,28 @@ public sealed class RoomController : MonoBehaviour
             SendLocalPlayerUpdate();
         }
         Changed();
+    }
+
+    public void SetMatchMode(NetworkMatchMode mode)
+    {
+        if (!IsHost || (mode != NetworkMatchMode.Versus &&
+            mode != NetworkMatchMode.Cooperative) || matchMode == mode)
+            return;
+        matchMode = mode;
+        host.ready = false;
+        if (guest != null) guest.ready = false;
+        PublishRoom();
+    }
+
+    public void SetEnemyCount(int count)
+    {
+        if (!IsHost || matchMode != NetworkMatchMode.Cooperative) return;
+        int next = Mathf.Clamp(count, 2, 4);
+        if (enemyCount == next) return;
+        enemyCount = next;
+        host.ready = false;
+        if (guest != null) guest.ready = false;
+        PublishRoom();
     }
 
     public void ClearError()
@@ -209,6 +239,7 @@ public sealed class RoomController : MonoBehaviour
         NetworkRoomSnapshot snapshot = CreateSnapshot();
         snapshot.battleStartTime = session.NetworkTime +
             GameManager.VersusShowcaseDuration + GameManager.CombatCountdownDuration;
+        snapshot.battleSeed = UnityEngine.Random.Range(1, int.MaxValue);
         session.LockRoomForBattle();
         session.SendToRemote(NetworkMessageType.StartMatch, snapshot);
         GameManager.I.StartNetworkBattle(snapshot, true);
@@ -384,6 +415,9 @@ public sealed class RoomController : MonoBehaviour
         connected = snapshot.connected;
         hostReplay = snapshot.hostReplay;
         guestReplay = snapshot.guestReplay;
+        matchMode = snapshot.matchMode == (int)NetworkMatchMode.Cooperative
+            ? NetworkMatchMode.Cooperative : NetworkMatchMode.Versus;
+        enemyCount = Mathf.Clamp(snapshot.enemyCount, 2, 4);
         if (guest != null && session && guest.ownerId < 0)
             guest.ownerId = (long)session.LocalClientId;
         Changed();
@@ -416,7 +450,9 @@ public sealed class RoomController : MonoBehaviour
             hostAddress = session ? session.HostAddress : string.Empty,
             connected = connected,
             hostReplay = hostReplay,
-            guestReplay = guestReplay
+            guestReplay = guestReplay,
+            matchMode = (int)matchMode,
+            enemyCount = enemyCount
         };
     }
 
@@ -428,6 +464,7 @@ public sealed class RoomController : MonoBehaviour
         NetworkRoomSnapshot snapshot = CreateSnapshot();
         snapshot.battleStartTime = session.NetworkTime +
             GameManager.VersusShowcaseDuration + GameManager.CombatCountdownDuration;
+        snapshot.battleSeed = UnityEngine.Random.Range(1, int.MaxValue);
         session.LockRoomForBattle();
         session.SendToRemote(NetworkMessageType.StartMatch, snapshot);
         GameManager.I.StartNetworkBattle(snapshot, true);

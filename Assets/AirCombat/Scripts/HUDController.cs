@@ -35,7 +35,7 @@ public class HUDController : MonoBehaviour
     float masterVolume = 1f, musicVolume = 1f, sfxVolume = 1f, mouseSensitivity = .12f;
     int qualityIndex = 1, smokeQualityIndex = 1;
     bool invertY, afterburnerFx = true, vaporFx = true, dynamicLights = true;
-    bool subtitles = true, colorAssist;
+    bool subtitles = true, colorAssist, screenShake = false, gForceEffect = true;
     bool rebindingF14WingSweepKey;
     string wingSweepBindingMessage;
     float hudScale = 1f;
@@ -44,12 +44,24 @@ public class HUDController : MonoBehaviour
     GameManager.State lastState = (GameManager.State)(-1);
     int lastSelectionRevision = -1;
     TMP_Text playerHpText, enemyHpText, enemyNameText, weaponText, flightText, heatText, countdownText, warningText;
-    TMP_Text enemyDistanceText, enemyLockText, countermeasureText, hitText, subtitleText;
+    TMP_Text enemyDistanceText, enemyLockText, enemyCountText, countermeasureText, hitText, subtitleText;
     Image playerHpFill, enemyHpFill, heatFill, throttleFill;
     Image enemyLockFill;
     readonly List<Image> playerHpSegments = new List<Image>();
     readonly List<Image> heatSegments = new List<Image>();
+    readonly List<RectTransform> enemyRadarMarkers = new List<RectTransform>();
+    RectTransform teammateRadarMarker;
+    readonly List<RectTransform> additionalLockMarkers = new List<RectTransform>();
     RectTransform reticle, leadMarker, lockMarker, radarEnemyMarker, enemyInfoPanel;
+    RectTransform firstPersonOverlay;
+    RectTransform firstPersonHorizon;
+    readonly List<RectTransform> firstPersonPitchLadder = new List<RectTransform>();
+    RectTransform firstPersonAircraftMarker;
+    readonly List<RectTransform> firstPersonRollTicks = new List<RectTransform>();
+    TMP_Text firstPersonReadout;
+    Vector3 previousFirstPersonVelocity;
+    float previousFirstPersonVelocityTime;
+    float firstPersonG = 1f;
     RectTransform[] radarCompassLabels;
     RingGraphic lockRing;
     RectTransform enemyDirectionIndicator;
@@ -116,12 +128,15 @@ public class HUDController : MonoBehaviour
         dynamicLights = PlayerPrefs.GetInt("DynamicLights", 1) != 0;
         subtitles = PlayerPrefs.GetInt("Subtitles", 1) != 0;
         colorAssist = PlayerPrefs.GetInt("ColorAssist", 0) != 0;
+        screenShake = PlayerPrefs.GetInt("ScreenShake", 0) != 0;
+        gForceEffect = PlayerPrefs.GetInt("GForceEffect", 1) != 0;
         hudScale = Mathf.Clamp(PlayerPrefs.GetFloat("HudScale", 1f), .8f, 1.2f);
         resolutionIndex = Mathf.Clamp(PlayerPrefs.GetInt("ResolutionIndex", 2), 0, resolutions.Length - 1);
         CreateCanvas();
         canvas.GetComponent<CanvasScaler>().scaleFactor = hudScale;
         QualitySettings.SetQualityLevel(Mathf.Min(qualityIndex, QualitySettings.names.Length - 1));
         LoadFont();
+        ApplyCameraSettings();
         Rebuild();
     }
 
@@ -219,6 +234,14 @@ public class HUDController : MonoBehaviour
             Destroy(root.GetChild(i).gameObject);
         maneuverSkillSlots.Clear();
         maneuverStatusText = null;
+        enemyRadarMarkers.Clear();
+        teammateRadarMarker = null;
+        additionalLockMarkers.Clear();
+        enemyCountText = null;
+        firstPersonOverlay = null;
+        firstPersonHorizon = null;
+        firstPersonReadout = null;
+        firstPersonPitchLadder.Clear();
         networkNameInput = networkAddressInput = null;
         networkStatusText = networkDisconnectText = null;
     }
@@ -443,6 +466,12 @@ public class HUDController : MonoBehaviour
                 case GameManager.State.Settings:
                     DrawSettings(game);
                     break;
+                case GameManager.State.ModeSelect:
+                    DrawModeSelect(game);
+                    break;
+                case GameManager.State.EnemyCountSelect:
+                    DrawEnemyCountSelect(game);
+                    break;
                 case GameManager.State.Difficulty:
                     DrawDifficulty(game);
                     break;
@@ -494,8 +523,7 @@ public class HUDController : MonoBehaviour
             iconPath: "icons/png/ic_settings");
         settings.interactable = game.Current != GameManager.State.Settings;
 
-        bool alreadyHasCoverButton = game.Current == GameManager.State.Difficulty ||
-            game.Current == GameManager.State.Over ||
+        bool alreadyHasCoverButton = game.Current == GameManager.State.Over ||
             (game.Current == GameManager.State.Instructions && !pausedInstructions);
         if (!alreadyHasCoverButton)
             CreateButton(root, "Screen Cover", "返回封面",
@@ -519,7 +547,7 @@ public class HUDController : MonoBehaviour
 
         var buttons = new Vector2(660, -110);
         CreateButton(root, "Start", "開始遊戲", buttons, new Vector2(360, 80),
-            () => game.Navigate(GameManager.State.Difficulty), iconPath: "icons/png/ic_play");
+            () => game.Navigate(GameManager.State.ModeSelect), iconPath: "icons/png/ic_play");
         CreateButton(root, "LAN", "區域連線", new Vector2(buttons.x, buttons.y - 88),
             new Vector2(360, 80), () => game.OpenNetworkMenu());
         CreateButton(root, "Controls", "操作說明", new Vector2(buttons.x, buttons.y - 176),
@@ -640,10 +668,36 @@ public class HUDController : MonoBehaviour
             new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 10), new Vector2(1180, 570));
         NetworkPlayerInfo host = room.HostPlayer;
         NetworkPlayerInfo guest = room.GuestPlayer;
-        Text(panel, "Host Player", FormatRoomPlayer("主機", host, room.IsHost),
+        bool cooperative = room.MatchMode == NetworkMatchMode.Cooperative;
+        Text(panel, "Room Mode Label", "玩法", 20, TextAlignmentOptions.Left,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(-520, 220), new Vector2(70, 46), TextColor);
+        Button versusMode = CreateButton(panel, "Room Mode Versus", "對抗",
+            new Vector2(-410, 220), new Vector2(150, 48),
+            () => room.SetMatchMode(NetworkMatchMode.Versus));
+        Button cooperativeMode = CreateButton(panel, "Room Mode Cooperative", "合作",
+            new Vector2(-245, 220), new Vector2(150, 48),
+            () => room.SetMatchMode(NetworkMatchMode.Cooperative));
+        versusMode.interactable = room.IsHost && cooperative;
+        cooperativeMode.interactable = room.IsHost && !cooperative;
+        if (cooperative)
+        {
+            Text(panel, "Room Enemy Count Label", $"敵機數量　{room.EnemyCount}",
+                20, TextAlignmentOptions.Center, new Vector2(.5f, .5f),
+                new Vector2(.5f, .5f), new Vector2(345, 220), new Vector2(190, 46), TextColor);
+            Button fewerEnemies = CreateButton(panel, "Room Fewer Enemies", "−",
+                new Vector2(465, 220), new Vector2(52, 48),
+                () => room.SetEnemyCount(room.EnemyCount - 1));
+            Button moreEnemies = CreateButton(panel, "Room More Enemies", "+",
+                new Vector2(525, 220), new Vector2(52, 48),
+                () => room.SetEnemyCount(room.EnemyCount + 1));
+            fewerEnemies.interactable = room.IsHost && room.EnemyCount > 2;
+            moreEnemies.interactable = room.IsHost && room.EnemyCount < 4;
+        }
+        Text(panel, "Host Player", FormatRoomPlayer(cooperative ? "我方" : "主機", host, room.IsHost),
             26, TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
             new Vector2(-280, 100), new Vector2(480, 210), TextColor);
-        Text(panel, "Guest Player", FormatRoomPlayer("客戶端", guest, !room.IsHost),
+        Text(panel, "Guest Player", FormatRoomPlayer(cooperative ? "我方" : "客戶端", guest, !room.IsHost),
             26, TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
             new Vector2(280, 100), new Vector2(480, 210), guest != null ? TextColor : Amber);
         string status = room.IsJoining ? "正在連線…" :
@@ -776,7 +830,7 @@ public class HUDController : MonoBehaviour
             "A / D　滾轉",
             "Q / E　偏航",
             "左 Shift / Left Ctrl　加速 / 減速",
-            "滑鼠　調整視角",
+            "滑鼠　調整視角（駕駛艙按中鍵回正）",
             "滑鼠左鍵　機砲",
             "滑鼠右鍵 / Space　導彈（需完成鎖定）",
             "Tab　切換機砲 / 導彈",
@@ -815,7 +869,7 @@ public class HUDController : MonoBehaviour
         Text(root, "PageTitle", "設定", 44, TextAlignmentOptions.Left,
             Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(500, 70), Cyan);
         var panel = Panel("Settings Panel", Sprite("ui/png/panel_large"),
-            new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(960, 850));
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(960, 940));
 
         CreateSlider(panel, "主音量", masterVolume, 0, 1, value =>
         {
@@ -884,22 +938,36 @@ public class HUDController : MonoBehaviour
             new Vector2(130, -325), new Vector2(210, 64), () => { subtitles = !subtitles; Rebuild(); });
         CreateButton(panel, "Color Assist", "色彩辨識：" + (colorAssist ? "開" : "關"),
             new Vector2(350, -325), new Vector2(210, 64), () => { colorAssist = !colorAssist; Rebuild(); });
-        CreateButton(panel, "Reset Settings", "恢復預設", new Vector2(-235, -395),
+        CreateButton(panel, "Screen Shake", "畫面震動：" + (screenShake ? "開" : "關"),
+            new Vector2(-180, -395), new Vector2(300, 64), () =>
+            {
+                screenShake = !screenShake;
+                ApplyCameraSettings();
+                Rebuild();
+            });
+        CreateButton(panel, "G Force Effect", "高 G 視覺效果：" + (gForceEffect ? "開" : "關"),
+            new Vector2(180, -395), new Vector2(300, 64), () =>
+            {
+                gForceEffect = !gForceEffect;
+                ApplyCameraSettings();
+                Rebuild();
+            });
+        CreateButton(panel, "Reset Settings", "恢復預設", new Vector2(-235, -445),
             new Vector2(440, 56), ResetSettings, iconPath: "icons/png/ic_reset");
         string wingSweepKeyLabel = rebindingF14WingSweepKey
             ? wingSweepBindingMessage
             : $"F-14 機翼切換鍵：{F14WingSweepKey}";
-        CreateButton(panel, "F14 Wing Sweep Key", wingSweepKeyLabel, new Vector2(235, -395),
+        CreateButton(panel, "F14 Wing Sweep Key", wingSweepKeyLabel, new Vector2(235, -445),
             new Vector2(440, 56), () =>
             {
                 rebindingF14WingSweepKey = true;
                 wingSweepBindingMessage = "請按新按鍵（Esc 取消）";
                 Rebuild();
             });
-        CreateButton(root, "SaveBack", "套用並返回", new Vector2(-190, -460),
-            new Vector2(300, 74), SaveAndReturn, iconPath: "icons/png/ic_apply");
-        CreateButton(root, "SettingsBack", "返回", new Vector2(190, -460),
-            new Vector2(300, 74), SaveAndReturn, iconPath: "icons/png/ic_back");
+        CreateButton(root, "SaveBack", "套用並返回", new Vector2(-190, -505),
+            new Vector2(300, 64), SaveAndReturn, iconPath: "icons/png/ic_apply");
+        CreateButton(root, "SettingsBack", "返回", new Vector2(190, -505),
+            new Vector2(300, 64), SaveAndReturn, iconPath: "icons/png/ic_back");
     }
 
     void CreateSlider(RectTransform parent, string label, float value, float min, float max,
@@ -959,14 +1027,12 @@ public class HUDController : MonoBehaviour
         PlayerPrefs.SetInt("DynamicLights", dynamicLights ? 1 : 0);
         PlayerPrefs.SetInt("Subtitles", subtitles ? 1 : 0);
         PlayerPrefs.SetInt("ColorAssist", colorAssist ? 1 : 0);
+        PlayerPrefs.SetInt("ScreenShake", screenShake ? 1 : 0);
+        PlayerPrefs.SetInt("GForceEffect", gForceEffect ? 1 : 0);
         PlayerPrefs.SetInt(F14WingSweepKeyPreference, (int)F14WingSweepKey);
         PlayerPrefs.SetFloat("HudScale", hudScale);
         PlayerPrefs.Save();
-        if (Camera.main && Camera.main.GetComponent<CameraController>())
-        {
-            Camera.main.GetComponent<CameraController>().sensitivity = mouseSensitivity;
-            Camera.main.GetComponent<CameraController>().invertY = invertY;
-        }
+        ApplyCameraSettings();
         if (AudioManager.I)
         {
             AudioManager.I.SetMasterVolume(masterVolume);
@@ -975,12 +1041,25 @@ public class HUDController : MonoBehaviour
         if (GameManager.I) GameManager.I.ReturnFromSettings();
     }
 
+    void ApplyCameraSettings()
+    {
+        Camera mainCamera = Camera.main;
+        if (!mainCamera) return;
+        CameraController cameraController = mainCamera.GetComponent<CameraController>();
+        if (!cameraController) return;
+        cameraController.sensitivity = mouseSensitivity;
+        cameraController.invertY = invertY;
+        cameraController.ScreenShakeEnabled = screenShake;
+        cameraController.GForceEffectEnabled = gForceEffect;
+    }
+
     [Serializable]
     sealed class SettingsDefaults
     {
         public float masterVolume = 1, musicVolume = 1, sfxVolume = 1;
         public bool fullscreen = true, invertY, subtitles = true, colorAssist;
         public bool afterburnerFx = true, vaporFx = true, dynamicLights = true;
+        public bool screenShake = false, gForceEffect = true;
         public float mouseSensitivity = .12f, hudScale = 1;
         public string resolution = "1920x1080", quality = "medium", smokeQuality = "medium";
         public string f14WingSweepKey = "B";
@@ -1024,6 +1103,8 @@ public class HUDController : MonoBehaviour
         afterburnerFx = defaults.afterburnerFx;
         vaporFx = defaults.vaporFx;
         dynamicLights = defaults.dynamicLights;
+        screenShake = defaults.screenShake;
+        gForceEffect = defaults.gForceEffect;
         qualityIndex = QualityIndex(defaults.quality);
         smokeQualityIndex = QualityIndex(defaults.smokeQuality);
         Screen.fullScreen = defaults.fullscreen;
@@ -1041,12 +1122,7 @@ public class HUDController : MonoBehaviour
             AudioManager.I.SetMasterVolume(masterVolume);
             AudioManager.I.SetVolumes(musicVolume, sfxVolume);
         }
-        if (Camera.main && Camera.main.GetComponent<CameraController>())
-        {
-            CameraController cameraController = Camera.main.GetComponent<CameraController>();
-            cameraController.sensitivity = mouseSensitivity;
-            cameraController.invertY = invertY;
-        }
+        ApplyCameraSettings();
         canvas.GetComponent<CanvasScaler>().scaleFactor = hudScale;
         Rebuild();
     }
@@ -1122,6 +1198,60 @@ public class HUDController : MonoBehaviour
         }
     }
 
+    void DrawModeSelect(GameManager game)
+    {
+        FullBackground("bg_panel_aux");
+        Text(root, "PageTitle", "選擇對戰模式", 44, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(500, 70), Cyan);
+        DrawChoiceCard("One Versus One", -300, "一對一", "與 1 架敵機單挑", Green,
+            () => game.SelectBattleMode(false));
+        DrawChoiceCard("One Versus Many", 300, "一對多", "獨自迎戰 2–5 架敵機", Red,
+            () => game.SelectBattleMode(true));
+        CreateButton(root, "Back", "返回主選單", new Vector2(-720, -450),
+            new Vector2(300, 80), () => game.Navigate(GameManager.State.MainMenu),
+            iconPath: "icons/png/ic_back");
+    }
+
+    void DrawEnemyCountSelect(GameManager game)
+    {
+        FullBackground("bg_panel_aux");
+        Text(root, "PageTitle", "選擇敵人數量", 44, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(500, 70), Cyan);
+        for (int count = 2; count <= 5; count++)
+        {
+            int selected = count;
+            var card = Panel("Enemy Count " + count, Sprite("ui/png/panel_info"),
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2((count - 3.5f) * 390, 0), new Vector2(340, 420));
+            Text(card, "Count", count.ToString(), 110, TextAlignmentOptions.Center,
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, 70), new Vector2(300, 140), Cyan);
+            Text(card, "Label", "架敵機", 28, TextAlignmentOptions.Center,
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, -30), new Vector2(300, 50));
+            CreateButton(card, "Select", "選擇", new Vector2(0, -135), new Vector2(240, 72),
+                () => game.SelectEnemyCount(selected));
+        }
+        CreateButton(root, "Back", "上一步", new Vector2(-720, -450),
+            new Vector2(300, 80), () => game.Navigate(GameManager.State.ModeSelect),
+            iconPath: "icons/png/ic_back");
+    }
+
+    void DrawChoiceCard(string name, float x, string title, string detail, Color color, Action select)
+    {
+        var card = Panel(name + " Card", Sprite("ui/png/panel_info"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(x, 0), new Vector2(480, 480));
+        Text(card, "Name", title, 52, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 110), new Vector2(400, 80), color);
+        Text(card, "Detail", detail, 26, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, -10), new Vector2(400, 80));
+        CreateButton(card, "Select", "選擇", new Vector2(0, -160), new Vector2(260, 76),
+            () => select());
+    }
+
     void DrawDifficulty(GameManager game)
     {
         FullBackground("bg_panel_aux");
@@ -1146,8 +1276,15 @@ public class HUDController : MonoBehaviour
             CreateButton(card, "Select", "選擇",
                 new Vector2(0, -180), new Vector2(260, 76), () => game.SelectDifficulty(index));
         }
-        CreateButton(root, "Back", "返回主選單", new Vector2(-720, -450),
-            new Vector2(300, 80), () => game.Navigate(GameManager.State.MainMenu),
+        CreateButton(root, "Back", game.NetworkRoomSelection ? "返回房間" : "上一步",
+            new Vector2(-720, -450), new Vector2(300, 80), () =>
+            {
+                if (game.NetworkRoomSelection && RoomController.I)
+                    RoomController.I.ReturnFromFighterSelection();
+                else
+                    game.Navigate(game.EnemyCount > 1
+                        ? GameManager.State.EnemyCountSelect : GameManager.State.ModeSelect);
+            },
             iconPath: "icons/png/ic_back");
     }
 
@@ -1267,12 +1404,15 @@ public class HUDController : MonoBehaviour
                 new Vector2(.5f, .5f), new Vector2(-230, 70), new Vector2(440, 80), Red);
 
         string[] weaponNames = aircraft.Missiles ?? Array.Empty<string>();
-        string info = $"國家：{aircraft.Country}\n世代：{aircraft.Generation}\n類別：{aircraft.Role}\n" +
+        string info = $"國家／地區：{aircraft.Country}\n世代：{aircraft.Generation}\n類別：{aircraft.Role}\n" +
             $"最大速度：{aircraft.Speed}　機動性：{aircraft.Agility}　耐久度：{aircraft.Durability}\n" +
             $"雷達：{aircraft.Radar}\n鎖定距離：{aircraft.LockDistanceKm} km　同時鎖定：{aircraft.LockTargets}\n" +
-            $"最大掛載：{aircraft.PayloadLimit:N0} kg\n誘導彈：{CountermeasureController.CapacityFor(aircraft)} 枚\n" +
-            $"導彈：{string.Join("、", weaponNames)}\n機砲：{aircraft.GunName}\n" +
-            $"特殊機動：{ManeuverCatalog.DisplayText(aircraft)}";
+            (aircraft.IsYamato
+                ? "主砲傷害 50　高射炮傷害 5　艦艏巨砲傷害 676767\n主砲冷卻 5 秒　艦艏巨砲冷卻 15 秒"
+                : $"最大掛載：{aircraft.PayloadLimit:N0} kg\n誘導彈：{CountermeasureController.CapacityFor(aircraft)} 枚\n" +
+                  $"導彈：{string.Join("、", weaponNames)}\n機砲：{aircraft.GunName}\n" +
+                  (aircraft.CanHover ? "可降低速度至 0% 定點懸停\n" : "") +
+                  $"特殊機動：{ManeuverCatalog.DisplayText(aircraft)}");
         TMP_Text detailsText = Text(details, "Aircraft Stats", info, 19,
             TextAlignmentOptions.TopLeft, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
             new Vector2(235, 55), new Vector2(450, 500), TextColor);
@@ -1289,6 +1429,27 @@ public class HUDController : MonoBehaviour
                     if (previewController && previewController.ToggleF14Wings()) Rebuild();
                 });
             wingButton.interactable = previewController && previewController.CanToggleF14Wings;
+        }
+        if (!game.NetworkRoomSelection)
+        {
+            // 模式與敵機數量已在開始遊戲流程中決定，這裡只顯示
+            Text(details, "Enemy Count", game.EnemyCount > 1
+                    ? $"一對多　敵機數量　{game.EnemyCount}" : "一對一", 20,
+                TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(-230, -220), new Vector2(360, 46), Cyan);
+            float multiplier = GameRules.CountermeasureCompensationForEnemyCount(game.EnemyCount);
+            int gunAmmo = game.GunIndex >= 0
+                ? GameRules.GunAmmoCompensationForEnemyCount(game.GunIndex, game.EnemyCount)
+                : 0;
+            string compensation =
+                $"補償 {multiplier:0.#}×｜誘餌彈 {Mathf.CeilToInt(4f * multiplier)}" +
+                $"｜導彈 {GameRules.MissileCompensationForEnemyCount(0, game.EnemyCount)}/" +
+                $"{GameRules.MissileCompensationForEnemyCount(1, game.EnemyCount)}/" +
+                $"{GameRules.MissileCompensationForEnemyCount(2, game.EnemyCount)}" +
+                (aircraft.IsYamato ? "｜彈藥無限" : $"｜機砲 {gunAmmo}");
+            Text(details, "Enemy Compensation", compensation, 15,
+                TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(-230, -270), new Vector2(460, 36), TextColor);
         }
         CreateButton(details, "Loadout", "掛載設定", new Vector2(-230, -320),
             new Vector2(360, 76), () => game.GoToLoadout(), iconPath: "icons/png/ic_settings");
@@ -1644,7 +1805,7 @@ public class HUDController : MonoBehaviour
             RoomController room = RoomController.I;
             string hostName = room && room.HostPlayer != null ? room.HostPlayer.playerName : "主機";
             string guestName = room && room.GuestPlayer != null ? room.GuestPlayer.playerName : "訪客";
-            labels = new[]
+            var networkLabels = new List<string>
             {
                 $"戰鬥耗時　{FormatTime(game.BattleDuration)}",
                 $"{hostName} 機砲命中率　{hostGunAccuracy:0.0}%",
@@ -1653,12 +1814,16 @@ public class HUDController : MonoBehaviour
                 $"{guestName} 導彈命中率　{guestMissileAccuracy:0.0}%",
                 $"誘導彈閃避　{game.CountermeasureEvades} 次"
             };
+            if (game.IsCooperativeBattle)
+                networkLabels.Insert(1, $"擊墜敵機　{game.EnemyKills} / {game.EnemyCount}");
+            labels = networkLabels.ToArray();
         }
         else
         {
             labels = new[]
             {
                 $"戰鬥耗時　{FormatTime(game.BattleDuration)}",
+                $"擊墜敵機　{game.EnemyKills} / {game.EnemyCount}",
                 $"機砲命中率　{gunAccuracy:0.0}%",
                 $"導彈命中率　{missileAccuracy:0.0}%",
                 $"誘導彈閃避　{game.CountermeasureEvades} 次"
@@ -1732,7 +1897,9 @@ public class HUDController : MonoBehaviour
         countdownText = Text(root, "VS Countdown", "", 64, TextAlignmentOptions.Center,
             new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -250),
             new Vector2(400, 90), Amber);
-        Text(root, "VS Hint", "戰機資料展示", 22, TextAlignmentOptions.Center,
+        Text(root, "VS Hint", game.IsCooperativeBattle
+                ? $"合作編隊迎頭交戰　我方 2 架　敵方 AI {game.EnemyCount} 架"
+                : "戰機資料展示", 22, TextAlignmentOptions.Center,
             new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -320),
             new Vector2(400, 40), TextColor);
         RefreshVersus(game);
@@ -1741,7 +1908,9 @@ public class HUDController : MonoBehaviour
     void CreateVersusPanel(string name, FighterData fighter, bool player, Vector2 position)
     {
         if (!fighter) return;
-        var panel = Panel(name, Sprite(player ? "ui/png/panel_vs_blue" : "ui/png/panel_vs_red"),
+        bool cooperative = GameManager.I && GameManager.I.IsCooperativeBattle;
+        var panel = Panel(name, Sprite(player || cooperative
+                ? "ui/png/panel_vs_blue" : "ui/png/panel_vs_red"),
             new Vector2(.5f, .5f), new Vector2(.5f, .5f), position, new Vector2(600, 500));
         string teamLabel = player ? "玩家戰機 / 藍色" : "敵方戰機 / 紅色";
         RoomController room = RoomController.I;
@@ -1750,11 +1919,15 @@ public class HUDController : MonoBehaviour
             NetworkPlayerInfo playerInfo = player ? room.LocalPlayer :
                 room.IsHost ? room.GuestPlayer : room.HostPlayer;
             if (playerInfo != null)
-                teamLabel = $"{playerInfo.playerName}（{(playerInfo == room.HostPlayer ? "主機" : "訪客")}）";
+                teamLabel = cooperative
+                    ? $"{playerInfo.playerName}（{(playerInfo == room.HostPlayer ? "我方長機" : "我方僚機")}）"
+                    : $"{playerInfo.playerName}（{(playerInfo == room.HostPlayer ? "主機" : "訪客")}）";
         }
+        else if (cooperative)
+            teamLabel = player ? "我方長機" : "我方僚機";
         Text(panel, "Team", teamLabel, 22,
             TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-            new Vector2(0, 205), new Vector2(520, 40), player ? Cyan : Red);
+            new Vector2(0, 205), new Vector2(520, 40), player || cooperative ? Cyan : Red);
         Text(panel, "Fighter Name", fighter.DisplayName, 30, TextAlignmentOptions.Center,
             new Vector2(.5f, .5f), new Vector2(.5f, .5f),
             new Vector2(0, 155), new Vector2(520, 48), TextColor);
@@ -1782,6 +1955,13 @@ public class HUDController : MonoBehaviour
         string weaponInfo = $"機砲：{gunInfo}　飛彈：{missileInfo}";
         string details = $"速度 {fighter.Speed}　機動 {fighter.Agility}　耐久 {fighter.Durability}\n" +
             $"雷達 {fighter.Radar}　鎖定 {fighter.LockDistanceKm} km　目標 {fighter.LockTargets}\n{weaponInfo}";
+        if (cooperative)
+        {
+            string formationInfo = player
+                ? $"\n彈藥補償倍率　{GameRules.CountermeasureCompensationForEnemyCount(GameManager.I.EnemyCount):0.#}×"
+                : $"\n敵機數量　{GameManager.I.EnemyCount}";
+            details += formationInfo;
+        }
         TMP_Text info = Text(panel, "Fighter Stats", details, 20, TextAlignmentOptions.Center,
             new Vector2(.5f, .5f), new Vector2(.5f, .5f),
             new Vector2(0, -185), new Vector2(540, 120), TextColor);
@@ -1903,23 +2083,36 @@ public class HUDController : MonoBehaviour
         }
         CreateStatusIconInside(radar, "Radar Player", "status/png/radar_player",
             Vector2.zero, new Vector2(16, 16));
+        teammateRadarMarker = CreateStatusIconInside(radar, "Radar Teammate",
+            "icons/png/ic_plane", Vector2.zero, new Vector2(18, 18));
+        teammateRadarMarker.gameObject.SetActive(false);
         radarEnemyMarker = CreateStatusIconInside(radar, "Radar Enemy", "icons/png/ic_enemy",
             Vector2.zero, new Vector2(22, 22));
         radarEnemyMarker.gameObject.SetActive(false);
+        enemyRadarMarkers.Clear();
+        for (int i = 0; i < 5; i++)
+        {
+            RectTransform marker = CreateStatusIconInside(radar, "Radar Enemy " + (i + 1),
+                "icons/png/ic_enemy", Vector2.zero, new Vector2(18, 18));
+            marker.gameObject.SetActive(false);
+            enemyRadarMarkers.Add(marker);
+        }
 
         // 敵機資料固定在雷達下方，畫面中央保持淨空
         enemyInfoPanel = HudPanel("Enemy Target Data", Vector2.one, new Vector2(-16, -244),
-            new Vector2(216, 140));
-        enemyNameText = HudText(enemyInfoPanel, "Enemy Name", 15, new Vector2(0, 52), new Vector2(196, 22), Red);
-        enemyDistanceText = HudText(enemyInfoPanel, "Enemy Distance", 14, new Vector2(0, 30),
+            new Vector2(216, 164));
+        enemyNameText = HudText(enemyInfoPanel, "Enemy Name", 15, new Vector2(0, 64), new Vector2(196, 22), Red);
+        enemyCountText = HudText(enemyInfoPanel, "Enemy Count", 14, new Vector2(0, 43),
+            new Vector2(196, 20), Amber, TextAlignmentOptions.Center);
+        enemyDistanceText = HudText(enemyInfoPanel, "Enemy Distance", 14, new Vector2(0, 22),
             new Vector2(196, 20), TextColor);
-        enemyHpText = HudText(enemyInfoPanel, "Enemy HP", 14, new Vector2(0, 9), new Vector2(196, 20), TextColor);
+        enemyHpText = HudText(enemyInfoPanel, "Enemy HP", 14, new Vector2(0, 1), new Vector2(196, 20), TextColor);
         enemyHpFill = CreateCombatBar(enemyInfoPanel, "Enemy HP Bar",
-            new Vector2(-98, -8), new Vector2(196, 7), Green);
-        enemyLockText = HudText(enemyInfoPanel, "Enemy Lock", 14, new Vector2(0, -30),
+            new Vector2(-98, -19), new Vector2(196, 7), Green);
+        enemyLockText = HudText(enemyInfoPanel, "Enemy Lock", 14, new Vector2(0, -41),
             new Vector2(196, 20), Cyan);
         enemyLockFill = CreateCombatBar(enemyInfoPanel, "Enemy Lock Bar",
-            new Vector2(-98, -48), new Vector2(196, 7), Cyan);
+            new Vector2(-98, -60), new Vector2(196, 7), Cyan);
         enemyInfoPanel.gameObject.SetActive(false);
 
         // 右下：武器
@@ -1938,6 +2131,14 @@ public class HUDController : MonoBehaviour
         leadMarker.gameObject.SetActive(false);
         lockMarker = CreateStatusIcon("Lock Marker", "status/png/lock_searching", Vector2.zero, new Vector2(96, 96));
         lockMarker.gameObject.SetActive(false);
+        additionalLockMarkers.Clear();
+        for (int i = 0; i < 4; i++)
+        {
+            RectTransform marker = CreateStatusIcon("Additional Lock Marker " + (i + 2),
+                "status/png/lock_searching", Vector2.zero, new Vector2(76, 76));
+            marker.gameObject.SetActive(false);
+            additionalLockMarkers.Add(marker);
+        }
         enemyDirectionIndicator = CreateStatusIcon("Enemy Direction", "icons/png/ic_turn",
             Vector2.zero, new Vector2(54, 54));
         enemyDirectionIndicator.gameObject.SetActive(false);
@@ -1981,6 +2182,257 @@ public class HUDController : MonoBehaviour
         lockWarning.sprite = Sprite("fx/png/vignette_lock_warning");
         lockWarning.color = new Color(1f, 1f, 1f, 0f);
         lockWarning.raycastTarget = false;
+        CreateFirstPersonHud();
+    }
+
+    void CreateFirstPersonHud()
+    {
+        firstPersonOverlay = new GameObject("First Person Flight HUD", typeof(RectTransform))
+            .GetComponent<RectTransform>();
+        firstPersonOverlay.SetParent(root, false);
+        firstPersonOverlay.anchorMin = Vector2.zero;
+        firstPersonOverlay.anchorMax = Vector2.one;
+        firstPersonOverlay.offsetMin = Vector2.zero;
+        firstPersonOverlay.offsetMax = Vector2.zero;
+        Color hudColor = new Color(.36f, 1f, .68f, .92f);
+        firstPersonHorizon = CreateFirstPersonLine("HUD Horizon", new Vector2(220, 2), hudColor);
+        CreateFirstPersonAttitudeMarker(hudColor);
+        CreateFirstPersonRollScale(hudColor);
+        firstPersonReadout = Text(firstPersonOverlay, "HUD Flight Readout", "",
+            19, TextAlignmentOptions.Left, new Vector2(0, 1), new Vector2(0, 1),
+            new Vector2(35, -35), new Vector2(510, 34), hudColor);
+        for (int i = 0; i < 8; i++)
+        {
+            RectTransform line = CreateFirstPersonLine("Pitch Ladder " + i,
+                new Vector2(i % 2 == 0 ? 100 : 140, 2), new Color(.36f, 1f, .68f, .7f));
+            firstPersonPitchLadder.Add(line);
+        }
+        CreateFirstPersonInfo(hudColor);
+        firstPersonOverlay.gameObject.SetActive(false);
+    }
+
+    void CreateFirstPersonAttitudeMarker(Color color)
+    {
+        firstPersonAircraftMarker = CreateFirstPersonLine("Aircraft Attitude Marker", new Vector2(96, 4), color);
+        firstPersonAircraftMarker.sizeDelta = new Vector2(96, 4);
+        // 固定的飛機符號：不隨地平線移動。
+        CreateFirstPersonLineChild(firstPersonAircraftMarker, "Marker Left", new Vector2(30, 3), new Vector2(-33, 0), color);
+        CreateFirstPersonLineChild(firstPersonAircraftMarker, "Marker Right", new Vector2(30, 3), new Vector2(33, 0), color);
+    }
+
+    void CreateFirstPersonRollScale(Color color)
+    {
+        firstPersonRollTicks.Clear();
+        float[] angles = { -60f, -45f, -30f, -20f, -10f, 10f, 20f, 30f, 45f, 60f };
+        foreach (float angle in angles)
+        {
+            float radians = angle * Mathf.Deg2Rad;
+            Vector2 pos = new Vector2(Mathf.Sin(radians) * 250f, 170f - Mathf.Cos(radians) * 45f);
+            RectTransform tick = CreateFirstPersonLine("Roll Tick " + angle, new Vector2(Mathf.Abs(angle) >= 45 ? 5 : 3, 24), color);
+            tick.anchoredPosition = pos;
+            tick.localRotation = Quaternion.Euler(0, 0, -angle);
+            firstPersonRollTicks.Add(tick);
+        }
+    }
+
+    RectTransform CreateFirstPersonLineChild(RectTransform parent, string name, Vector2 size, Vector2 position, Color color)
+    {
+        var image = new GameObject(name, typeof(RectTransform), typeof(Image));
+        RectTransform rect = image.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+        rect.sizeDelta = size;
+        rect.anchoredPosition = position;
+        image.GetComponent<Image>().color = color;
+        image.GetComponent<Image>().raycastTarget = false;
+        return rect;
+    }
+
+    // 座艙資訊：左側本機與戰況、右側主目標、每架敵機一個框
+    const int FirstPersonBoxCount = 8;
+    // 座艙外框與字體統一使用透明綠
+    static readonly Color FirstPersonGreen = new Color(.2f, 1f, .4f, .78f);
+    TMP_Text firstPersonTargetInfo;
+    readonly List<RectTransform> firstPersonBoxes = new List<RectTransform>();
+    readonly List<TMP_Text> firstPersonBoxLabels = new List<TMP_Text>();
+    readonly List<WeaponController> firstPersonContacts = new List<WeaponController>();
+    float firstPersonBattleTime;
+
+    void CreateFirstPersonInfo(Color color)
+    {
+        Vector2 center = new Vector2(.5f, .5f);
+        // 速度／高度讀數移到畫面中央左側，避開左上角面板
+        RectTransform readout = firstPersonReadout.rectTransform;
+        readout.anchorMin = readout.anchorMax = center;
+        readout.anchoredPosition = new Vector2(-440, -20);
+        readout.anchoredPosition = new Vector2(-460, -20);
+        readout.sizeDelta = new Vector2(340, 320);
+        firstPersonTargetInfo = Text(firstPersonOverlay, "HUD Target Info", "", 26,
+            TextAlignmentOptions.Right, center, center, new Vector2(460, -20),
+            new Vector2(340, 320), color);
+        EmphasizeFirstPersonText(firstPersonReadout, 26);
+        EmphasizeFirstPersonText(firstPersonTargetInfo, 26);
+        AddFirstPersonBackdrop(readout);
+        AddFirstPersonBackdrop(firstPersonTargetInfo.rectTransform);
+
+        firstPersonBoxes.Clear();
+        firstPersonBoxLabels.Clear();
+        for (int i = 0; i < FirstPersonBoxCount; i++)
+        {
+            RectTransform box = new GameObject("HUD Target Box " + i, typeof(RectTransform))
+                .GetComponent<RectTransform>();
+            box.SetParent(firstPersonOverlay, false);
+            box.anchorMin = box.anchorMax = center;
+            for (int side = 0; side < 4; side++)
+            {
+                var edge = new GameObject("Edge " + side, typeof(RectTransform), typeof(Image));
+                RectTransform rect = edge.GetComponent<RectTransform>();
+                rect.SetParent(box, false);
+                bool horizontal = side < 2;
+                bool high = side % 2 == 1;
+                rect.anchorMin = horizontal ? new Vector2(0, high ? 1 : 0) : new Vector2(high ? 1 : 0, 0);
+                rect.anchorMax = horizontal ? new Vector2(1, high ? 1 : 0) : new Vector2(high ? 1 : 0, 1);
+                rect.sizeDelta = horizontal ? new Vector2(0, 4) : new Vector2(4, 0);
+                edge.GetComponent<Image>().raycastTarget = false;
+            }
+            TMP_Text boxLabel = Text(box, "Label", "", 21, TextAlignmentOptions.Left,
+                new Vector2(1, .5f), new Vector2(1, .5f), new Vector2(108, 0),
+                new Vector2(200, 60), color);
+            EmphasizeFirstPersonText(boxLabel, 21);
+            firstPersonBoxLabels.Add(boxLabel);
+            box.gameObject.SetActive(false);
+            firstPersonBoxes.Add(box);
+        }
+    }
+
+    // 粗體加黑色描邊，亮天空與灰地面上都看得清楚
+    void EmphasizeFirstPersonText(TMP_Text label, float size)
+    {
+        label.fontSize = size;
+        label.fontStyle = FontStyles.Bold;
+        label.color = FirstPersonGreen;
+        label.outlineColor = new Color32(0, 30, 10, 170);
+        label.outlineWidth = .16f;
+    }
+
+    // 文字後方的半透明深色底
+    void AddFirstPersonBackdrop(RectTransform label)
+    {
+        var backdrop = new GameObject("HUD Backdrop", typeof(RectTransform), typeof(Image));
+        RectTransform rect = backdrop.GetComponent<RectTransform>();
+        rect.SetParent(firstPersonOverlay, false);
+        rect.anchorMin = rect.anchorMax = label.anchorMin;
+        rect.anchoredPosition = label.anchoredPosition;
+        rect.sizeDelta = label.sizeDelta + new Vector2(24, 16);
+        Image image = backdrop.GetComponent<Image>();
+        image.color = new Color(0f, .12f, .04f, .35f);
+        image.raycastTarget = false;
+        for (int side = 0; side < 4; side++)
+        {
+            var edge = new GameObject("Frame " + side, typeof(RectTransform), typeof(Image));
+            RectTransform line = edge.GetComponent<RectTransform>();
+            line.SetParent(rect, false);
+            bool horizontal = side < 2;
+            bool high = side % 2 == 1;
+            line.anchorMin = horizontal ? new Vector2(0, high ? 1 : 0) : new Vector2(high ? 1 : 0, 0);
+            line.anchorMax = horizontal ? new Vector2(1, high ? 1 : 0) : new Vector2(high ? 1 : 0, 1);
+            line.sizeDelta = horizontal ? new Vector2(0, 3) : new Vector2(3, 0);
+            Image border = edge.GetComponent<Image>();
+            border.color = FirstPersonGreen;
+            border.raycastTarget = false;
+        }
+        label.SetAsLastSibling();
+    }
+
+    void UpdateFirstPersonInfo(WeaponController player, AircraftController aircraft)
+    {
+        GameManager game = GameManager.I;
+        HealthSystem own = player.GetComponent<HealthSystem>();
+        if (game.Current == GameManager.State.Countdown) firstPersonBattleTime = 0;
+        else if (game.CanFight) firstPersonBattleTime += Time.deltaTime;
+
+        firstPersonContacts.Clear();
+        foreach (WeaponController enemy in game.Enemies)
+        {
+            HealthSystem health = enemy ? enemy.GetComponent<HealthSystem>() : null;
+            if (health && !health.Dead) firstPersonContacts.Add(enemy);
+        }
+
+        for (int i = 0; i < firstPersonBoxes.Count; i++)
+        {
+            RectTransform box = firstPersonBoxes[i];
+            Vector2 point = Vector2.zero;
+            bool shown = i < firstPersonContacts.Count &&
+                ProjectWorld(firstPersonContacts[i].transform.position, out point);
+            box.gameObject.SetActive(shown);
+            if (!shown) continue;
+            WeaponController enemy = firstPersonContacts[i];
+            HealthSystem health = enemy.GetComponent<HealthSystem>();
+            int priority = player.TargetPriority(health);
+            bool primary = player.target == health;
+            Color color = FirstPersonGreen;
+            box.anchoredPosition = point;
+            box.sizeDelta = Vector2.one * (primary ? 64f : 46f);
+            foreach (Image edge in box.GetComponentsInChildren<Image>())
+                edge.color = color;
+            float range = Vector3.Distance(player.transform.position, enemy.transform.position);
+            TMP_Text label = firstPersonBoxLabels[i];
+            label.color = color;
+            label.text = (priority > 0 ? $"[{priority}] " : "") +
+                $"HP {health.HP:0}\n{range:0} m";
+        }
+
+        int tracked = 0;
+        foreach (HealthSystem candidate in player.TrackedTargets)
+            if (candidate && !candidate.Dead) tracked++;
+        int seconds = Mathf.FloorToInt(firstPersonBattleTime);
+        float throttle = aircraft.TargetSpeed /
+            Mathf.Max(aircraft.NominalEffectiveMaxSpeed, 1f) * 100f;
+        string left = firstPersonReadout.text +
+            $"\n節流閥 {throttle:0}%" +
+            (own ? $"\n生命 {own.HP:0}/{own.Max:0}" : "") +
+            $"\n敵機 {game.AliveEnemyCount}/{game.EnemyCount}　鎖定 ×{tracked}" +
+            $"\n時間 {seconds / 60:00}:{seconds % 60:00}";
+        if (!aircraft.IsYamato)
+            left += $"\n機砲 {player.Ammo}　熱量 {player.Heat * 100:0}%" +
+                $"\n導彈 {player.missiles}" +
+                (player.Reload > 0 ? $"（裝填 {player.Reload:0.0}s）" : "");
+        firstPersonReadout.text = left;
+
+        HealthSystem target = player.target;
+        firstPersonTargetInfo.color = firstPersonReadout.color;
+        if (!target || target.Dead)
+        {
+            firstPersonTargetInfo.text = "無目標";
+            return;
+        }
+        AircraftController other = target.GetComponent<AircraftController>();
+        Vector3 offset = target.transform.position - player.transform.position;
+        float closing = Vector3.Dot(
+            aircraft.Velocity - (other ? other.Velocity : Vector3.zero), offset.normalized);
+        float bearing = Vector3.SignedAngle(player.transform.forward,
+            offset, player.transform.up);
+        firstPersonTargetInfo.text =
+            (other && other.Data ? other.Data.DisplayName : "敵方戰機") +
+            $"\n距離 {offset.magnitude:0} m" +
+            $"\n接近率 {closing * 3.6f:+0;-0;0} km/h" +
+            $"\n方位 {bearing:+0;-0;0}°" +
+            $"\n高度差 {offset.y:+0;-0;0} m" +
+            $"\n生命 {target.HP:0}/{target.Max:0}" +
+            $"\n鎖定 {player.Lock * 100:0}%" + (player.Locked ? "　可發射" : "");
+    }
+
+    RectTransform CreateFirstPersonLine(string name, Vector2 size, Color color)
+    {
+        var image = new GameObject(name, typeof(RectTransform), typeof(Image));
+        RectTransform rect = image.GetComponent<RectTransform>();
+        rect.SetParent(firstPersonOverlay, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+        rect.sizeDelta = size;
+        Image graphic = image.GetComponent<Image>();
+        graphic.color = color;
+        graphic.raycastTarget = false;
+        return rect;
     }
 
     void DrawManeuverSkillBar(FighterData fighter)
@@ -2323,11 +2775,82 @@ public class HUDController : MonoBehaviour
         return screen.x >= 0 && screen.x <= Screen.width && screen.y >= 0 && screen.y <= Screen.height;
     }
 
+    void UpdateFirstPersonHud(WeaponController player, AircraftController aircraft)
+    {
+        Camera camera = Camera.main;
+        CameraController controller = camera ? camera.GetComponent<CameraController>() : null;
+        bool visible = controller && controller.IsFirstPerson;
+        if (firstPersonOverlay) firstPersonOverlay.gameObject.SetActive(visible);
+        if (!visible || !camera || !firstPersonHorizon || !firstPersonReadout) return;
+
+        // 姿態儀必須讀取「戰機姿態」，不能讀取滑鼠視線。
+        // 這樣玩家左右看時，地平線不會跟著頭部視角錯位。
+        Vector3 forward = aircraft.transform.forward.normalized;
+        float pitch = Mathf.Asin(Mathf.Clamp(Vector3.Dot(forward, Vector3.up), -1f, 1f)) * Mathf.Rad2Deg;
+
+        Vector3 projectedWorldUp = Vector3.ProjectOnPlane(Vector3.up, forward);
+        float roll = 0f;
+        if (projectedWorldUp.sqrMagnitude > .0001f)
+        {
+            projectedWorldUp.Normalize();
+            roll = Vector3.SignedAngle(projectedWorldUp, aircraft.transform.up, forward);
+        }
+
+        float horizonAngle = -roll;
+        firstPersonHorizon.anchoredPosition = new Vector2(0, Mathf.Clamp(-pitch * 5f, -150f, 150f));
+        firstPersonHorizon.localRotation = Quaternion.Euler(0, 0, horizonAngle);
+        for (int i = 0; i < firstPersonPitchLadder.Count; i++)
+        {
+            int step = i < 4 ? -(i + 1) : i - 3;
+            RectTransform ladder = firstPersonPitchLadder[i];
+            ladder.anchoredPosition = new Vector2(0,
+                Mathf.Clamp(-(pitch - step * 10f) * 5f, -180f, 180f));
+            ladder.localRotation = Quaternion.Euler(0, 0, horizonAngle);
+        }
+
+        // 固定飛機符號永遠代表機體中心，不隨地平線上下或左右滾動。
+        if (firstPersonAircraftMarker)
+        {
+            firstPersonAircraftMarker.anchoredPosition = Vector2.zero;
+            firstPersonAircraftMarker.localRotation = Quaternion.identity;
+        }
+
+        float now = Time.unscaledTime;
+        if (previousFirstPersonVelocityTime > 0)
+        {
+            float delta = Mathf.Max(.001f, now - previousFirstPersonVelocityTime);
+            Vector3 acceleration = (aircraft.Velocity - previousFirstPersonVelocity) / delta;
+            firstPersonG = Mathf.Clamp(1f +
+                Vector3.Dot(acceleration, aircraft.transform.up) / 9.81f, -9f, 9f);
+        }
+        previousFirstPersonVelocity = aircraft.Velocity;
+        previousFirstPersonVelocityTime = now;
+        float heading = Mathf.Repeat(Mathf.Atan2(player.transform.forward.x,
+            player.transform.forward.z) * Mathf.Rad2Deg, 360f);
+        firstPersonReadout.color = FirstPersonGreen;
+        firstPersonReadout.text =
+            $"SPD {aircraft.Speed * 3.6f:0} km/h   ALT {player.transform.position.y:0} m\n" +
+            $"HDG {heading:000}°   G {firstPersonG:0.0}";
+        UpdateFirstPersonInfo(player, aircraft);
+    }
+
     void RefreshCombat(GameManager game)
     {
-        if (!game.Player || !game.Enemy) return;
+        if (!game.Player) return;
         var player = game.Player;
-        var enemy = game.Enemy;
+        RoomController room = RoomController.I;
+        WeaponController enemy = player.target ? player.target.GetComponent<WeaponController>() : null;
+        if (!enemy)
+            foreach (WeaponController candidate in game.Enemies)
+            {
+                HealthSystem candidateHealth = candidate ? candidate.GetComponent<HealthSystem>() : null;
+                if (candidateHealth && !candidateHealth.Dead)
+                {
+                    enemy = candidate;
+                    break;
+                }
+            }
+        if (!enemy) return;
         var playerHealth = player.GetComponent<HealthSystem>();
         var enemyHealth = enemy.GetComponent<HealthSystem>();
         var aircraft = player.GetComponent<AircraftController>();
@@ -2345,6 +2868,7 @@ public class HUDController : MonoBehaviour
         enemyHpText.text = $"生命　{enemyHealth.HP:0}";
         enemyHpFill.fillAmount = enemyHpRatio;
         enemyHpFill.color = threatColor;
+        enemyCountText.text = $"敵機　{game.AliveEnemyCount} / {game.EnemyCount}";
         FillSegments(heatSegments, player.Heat,
             player.Overheated ? threatColor : player.Heat > .7f
                 ? (colorAssist ? AccessibleOrange : Amber) : friendlyColor,
@@ -2357,20 +2881,58 @@ public class HUDController : MonoBehaviour
             $"目標速度　{aircraft.TargetSpeed / Mathf.Max(aircraft.NominalEffectiveMaxSpeed, 1f) * 100:0}%\n" +
             $"速度　{aircraft.Speed * 3.6f:0} km/h\n" +
             $"高度　{player.transform.position.y:0} m";
+        if (aircraft.CanHover)
+            flightText.text += aircraft.Speed <= 1f ? "\n定點懸停" : "\n垂直起降／懸停";
         F14WingSweep wingSweep = player.GetComponent<F14WingSweep>();
         if (wingSweep)
             flightText.text += $"\nF-14 機翼　{(wingSweep.IsSwept ? "後掠" : "展開")}（{F14WingSweepKey}）";
+        if (game.IsCooperativeBattle && game.Enemy && room)
+        {
+            HealthSystem teammate = game.Enemy.GetComponent<HealthSystem>();
+            NetworkPlayerInfo teammateInfo = room.IsHost ? room.GuestPlayer : room.HostPlayer;
+            if (teammate && teammateInfo != null)
+            {
+                float teammateDistance = Vector3.Distance(
+                    player.transform.position, game.Enemy.transform.position);
+                flightText.text += $"\n隊友 {teammateInfo.playerName}　生命 {teammate.HP:0}　{teammateDistance:0}m";
+            }
+        }
+        UpdateFirstPersonHud(player, aircraft);
         ManeuverController maneuvers = player.GetComponent<ManeuverController>();
         RefreshManeuverSkillBar(maneuvers);
 
         var countermeasure = player.GetComponent<CountermeasureController>();
-        string weaponName = player.missileSelected ? player.Missile.Name : player.Gun.Name;
-        weaponText.text =
-            $"目前武器　{weaponName}（Tab 切換）\n" +
-            $"機砲彈藥　{player.Ammo}/{player.MaximumAmmo}\n" +
-            $"AIM-9　{player.missiles}";
-        if (player.Reload > 0)
-            weaponText.text += $"\n導彈裝填　{player.Reload:0.0}s";
+        YamatoWeaponController yamato = player.GetComponent<YamatoWeaponController>();
+        if (yamato)
+        {
+            string primaryStatus = yamato.PrimaryChargeRemaining > 0
+                ? $"蓄力中 {yamato.PrimaryChargeRemaining:0.0}s"
+                : yamato.PrimaryCooldownRemaining > 0
+                    ? $"冷卻 {yamato.PrimaryCooldownRemaining:0.0}s"
+                    : "就緒";
+            string bowStatus = yamato.BowChargeRemaining > 0
+                ? $"蓄能中 {yamato.BowChargeRemaining:0.0}s"
+                : yamato.FinalCooldownRemaining > 0
+                    ? $"冷卻 {yamato.FinalCooldownRemaining:0.0}s"
+                    : "就緒";
+            weaponText.text = "彈藥　∞\n" +
+                $"主砲雷射　左鍵（齊射傷害 50／{primaryStatus}）\n" +
+                $"高射炮　G 切換（24 門／每次命中 5）　{(yamato.FlakEnabled ? "啟用中" : "關閉")}\n" +
+                $"艦艏巨砲　Space／右鍵（傷害 676767／{bowStatus}）\n" +
+                $"鎖定狀態　{(player.Locked ? "已鎖定" : "鎖定中")}";
+        }
+        else
+        {
+            string weaponName = player.missileSelected ? player.Missile.Name : player.Gun.Name;
+            weaponText.text =
+                $"目前武器　{weaponName}（Tab 切換）\n" +
+                $"機砲彈藥　{player.Ammo}/{player.MaximumAmmo}\n" +
+                $"AIM-9　{player.missiles}\nF1-F5 選擇目標／T 循環目標";
+            if (player.Reload > 0)
+                weaponText.text += $"\n導彈裝填　{player.Reload:0.0}s";
+            if (player.missileSelected && player.CanFireMissile)
+                weaponText.text += "\n釋放導彈";
+        }
         if (countermeasure)
             countermeasureText.text = $"誘導彈　{countermeasure.Remaining}/{countermeasure.Capacity}";
         else
@@ -2389,7 +2951,12 @@ public class HUDController : MonoBehaviour
         }
         else lockRing.gameObject.SetActive(false);
 
-        if (ProjectWorld(player.transform.position + player.transform.forward * 400, out Vector2 aimPoint))
+        if (yamato)
+        {
+            reticle.gameObject.SetActive(true);
+            reticle.anchoredPosition = Vector2.zero;
+        }
+        else if (ProjectWorld(player.transform.position + player.transform.forward * 400, out Vector2 aimPoint))
         {
             reticle.gameObject.SetActive(true);
             reticle.anchoredPosition = aimPoint;
@@ -2398,17 +2965,20 @@ public class HUDController : MonoBehaviour
 
         Vector2 enemyPoint = Vector2.zero;
         bool enemyVisible = !enemyHealth.Dead && ProjectWorld(enemy.transform.position, out enemyPoint);
-        RoomController room = RoomController.I;
         NetworkPlayerInfo opponent = game.IsNetworkBattle && room
             ? room.IsHost ? room.GuestPlayer : room.HostPlayer
             : null;
+        FighterData targetData = enemy.GetComponent<AircraftController>()
+            ? enemy.GetComponent<AircraftController>().Data : game.EnemyFighter;
+        int targetPriority = player.TargetPriority(enemyHealth);
         enemyNameText.text = opponent != null
-            ? $"{opponent.playerName} · {(game.EnemyFighter ? game.EnemyFighter.DisplayName : "戰機")}"
-            : game.EnemyFighter ? game.EnemyFighter.DisplayName : "敵方戰機";
+            ? $"{opponent.playerName} · {(targetData ? targetData.DisplayName : "戰機")}"
+            : targetData ? targetData.DisplayName : "敵方戰機";
+        if (targetPriority > 0 && game.Enemies.Length > 1)
+            enemyNameText.text += $"　優先 {targetPriority}";
         enemyNameText.color = threatColor;
         enemyLockText.color = friendlyColor;
-        if (radarEnemyMarker)
-            radarEnemyMarker.GetComponent<Image>().color = threatColor;
+        if (radarEnemyMarker) radarEnemyMarker.gameObject.SetActive(false);
         if (enemyVisible)
         {
             lockMarker.gameObject.SetActive(true);
@@ -2435,7 +3005,22 @@ public class HUDController : MonoBehaviour
             else enemyDirectionIndicator.gameObject.SetActive(false);
         }
 
-        enemyInfoPanel.gameObject.SetActive(!enemyHealth.Dead);
+        int extraMarkerIndex = 0;
+        foreach (RectTransform marker in additionalLockMarkers)
+            marker.gameObject.SetActive(false);
+        foreach (HealthSystem tracked in player.TrackedTargets)
+        {
+            if (!tracked || tracked == enemyHealth || extraMarkerIndex >= additionalLockMarkers.Count)
+                continue;
+            RectTransform marker = additionalLockMarkers[extraMarkerIndex++];
+            if (!ProjectWorld(tracked.transform.position, out Vector2 trackedPoint)) continue;
+            marker.anchoredPosition = trackedPoint;
+            Image image = marker.GetComponent<Image>();
+            image.color = player.TargetPriority(tracked) == 2 ? Amber : friendlyColor;
+            marker.gameObject.SetActive(true);
+        }
+
+        enemyInfoPanel.gameObject.SetActive(true);
 
         float distance = Vector3.Distance(player.transform.position, enemy.transform.position);
         enemyDistanceText.text = game.IsNetworkBattle && room
@@ -2445,16 +3030,47 @@ public class HUDController : MonoBehaviour
             ? LatencyColor(room.PingMilliseconds) : TextColor;
         enemyLockText.text = $"鎖定進度　{player.Lock * 100:0}%";
         enemyLockFill.fillAmount = Mathf.Clamp01(player.Lock);
-        if (radarEnemyMarker)
+        int radarIndex = 0;
+        foreach (RectTransform marker in enemyRadarMarkers)
         {
+            marker.gameObject.SetActive(false);
+        }
+        foreach (WeaponController radarEnemy in game.Enemies)
+        {
+            HealthSystem health = radarEnemy ? radarEnemy.GetComponent<HealthSystem>() : null;
+            if (!health || health.Dead || radarIndex >= enemyRadarMarkers.Count) continue;
+            RectTransform marker = enemyRadarMarkers[radarIndex++];
             Vector3 relative = Quaternion.Inverse(player.transform.rotation) *
-                (enemy.transform.position - player.transform.position);
+                (radarEnemy.transform.position - player.transform.position);
             Vector2 radarPoint = new Vector2(relative.x, relative.z);
             float radarRadius = 77f;
             if (radarPoint.sqrMagnitude > radarRadius * radarRadius)
                 radarPoint = radarPoint.normalized * radarRadius;
-            radarEnemyMarker.anchoredPosition = radarPoint;
-            radarEnemyMarker.gameObject.SetActive(!enemyHealth.Dead);
+            marker.anchoredPosition = radarPoint;
+            marker.GetComponent<Image>().color = game.CanEnemyAttack(radarEnemy)
+                ? threatColor : (colorAssist ? AccessibleOrange : Amber);
+            marker.gameObject.SetActive(true);
+        }
+        bool showTeammate = game.IsCooperativeBattle && game.Enemy &&
+            game.Enemy.GetComponent<HealthSystem>() &&
+            !game.Enemy.GetComponent<HealthSystem>().Dead;
+        if (teammateRadarMarker)
+        {
+            teammateRadarMarker.gameObject.SetActive(showTeammate);
+            if (showTeammate)
+            {
+                Vector3 relative = Quaternion.Inverse(player.transform.rotation) *
+                    (game.Enemy.transform.position - player.transform.position);
+                Vector2 radarPoint = new Vector2(relative.x, relative.z);
+                if (radarPoint.sqrMagnitude > 77f * 77f)
+                    radarPoint = radarPoint.normalized * 77f;
+                teammateRadarMarker.anchoredPosition = radarPoint;
+                Image teammateIcon = teammateRadarMarker.GetComponent<Image>();
+                if (teammateIcon) teammateIcon.color = friendlyColor;
+            }
+        }
+        if (radarCompassLabels != null)
+        {
             Vector3[] compassDirections =
                 { Vector3.forward, Vector3.right, Vector3.back, Vector3.left };
             for (int i = 0; i < radarCompassLabels.Length; i++)
@@ -2466,7 +3082,7 @@ public class HUDController : MonoBehaviour
             }
         }
 
-        if (player.Locked && !player.missileSelected)
+        if (!yamato && player.Locked && !player.missileSelected)
         {
             var targetAircraft = enemy.GetComponent<AircraftController>();
             Vector3 toEnemy = enemy.transform.position - player.transform.position;
@@ -2490,14 +3106,33 @@ public class HUDController : MonoBehaviour
                 break;
             }
         }
-        bool enemyLocked = enemy.Locked;
+        int lockCount = 0;
+        var lockDirections = new List<string>();
+        foreach (WeaponController attacker in game.Enemies)
+            if (attacker && !attacker.GetComponent<HealthSystem>().Dead &&
+                game.CanEnemyAttack(attacker) && attacker.Locked &&
+                (!game.IsCooperativeBattle || game.GetEnemyTarget(attacker) == playerHealth))
+            {
+                lockCount++;
+                Vector3 relative = player.transform.InverseTransformPoint(attacker.transform.position);
+                string horizontal = relative.x >= 0 ? "右" : "左";
+                string depth = relative.z >= 0 ? "前" : "後";
+                lockDirections.Add(horizontal + depth);
+            }
+        bool enemyLocked = lockCount > 0;
         bool attacked = previousPlayerHp > 0 && playerHealth.HP + .01f < previousPlayerHp;
+        // Hit feedback must not shake the camera; the cockpit remains stable.
         previousPlayerHp = playerHealth.HP;
         bool outOfRange = distance > player.lockRange;
 
         var warnings = new List<(string text, Color color)>();
         if (incoming) warnings.Add(("導彈來襲", threatColor));
-        if (enemyLocked) warnings.Add(("被敵機鎖定", threatColor));
+        if (enemyLocked)
+            warnings.Add(($"被 {lockCount} 架敵機鎖定（{string.Join("、", lockDirections)}）",
+                threatColor));
+        if (game.GetComponent<EngagementDirector>() &&
+            game.GetComponent<EngagementDirector>().ReinforcementWarningRemaining > 0)
+            warnings.Add(("另一架敵機接近中", colorAssist ? AccessibleOrange : Amber));
         if (attacked) warnings.Add(("受到攻擊", threatColor));
         if (outOfRange) warnings.Add(("超出鎖定範圍", colorAssist ? AccessibleOrange : Amber));
         for (int i = 0; i < warningSlots.Count; i++)

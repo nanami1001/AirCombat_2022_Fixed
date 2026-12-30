@@ -13,6 +13,7 @@ public sealed class NetworkAircraft : MonoBehaviour
     float nextPoseTime;
     float nextGunRequestTime;
     float nextMissileRequestTime;
+    float nextYamatoPrimaryRequestTime;
 
     public long OwnerId { get; private set; }
     public bool IsLocallyOwned { get; private set; }
@@ -45,6 +46,15 @@ public sealed class NetworkAircraft : MonoBehaviour
 
         if (IsLocallyOwned)
         {
+            HealthSystem health = GetComponent<HealthSystem>();
+            if (health && health.Dead)
+            {
+                if (aircraft) aircraft.enabled = false;
+                PlayerPilot pilot = GetComponent<PlayerPilot>();
+                if (pilot) pilot.enabled = false;
+                if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, false);
+                return;
+            }
             if (Time.unscaledTime < nextPoseTime) return;
             nextPoseTime = Time.unscaledTime + PoseInterval;
             SendPose();
@@ -60,9 +70,11 @@ public sealed class NetworkAircraft : MonoBehaviour
                 targetPose.afterburner, targetPose.wingsSwept);
     }
 
-    public void RequestAction(NetworkActionKind action, int key = 0, int rollDirection = 1)
+    public void RequestAction(NetworkActionKind action, int key = 0, int rollDirection = 1,
+        Vector3? aimPoint = null)
     {
         if (!IsLocallyOwned || !GameManager.I || !GameManager.I.IsNetworkBattle) return;
+        if (action == NetworkActionKind.YamatoPrimary && !aimPoint.HasValue) return;
         if (action == NetworkActionKind.Gun)
         {
             float interval = weapons ? Mathf.Max(.03f, weapons.fireInterval) : .08f;
@@ -74,13 +86,25 @@ public sealed class NetworkAircraft : MonoBehaviour
             if (Time.unscaledTime < nextMissileRequestTime) return;
             nextMissileRequestTime = Time.unscaledTime + .2f;
         }
+        else if (action == NetworkActionKind.YamatoPrimary)
+        {
+            if (Time.unscaledTime < nextYamatoPrimaryRequestTime) return;
+            nextYamatoPrimaryRequestTime = Time.unscaledTime + 1.1f;
+        }
         var request = new NetworkActionState
         {
             ownerId = OwnerId,
             action = (int)action,
             key = key,
-            rollDirection = rollDirection
+            rollDirection = rollDirection,
+            hasAimPoint = aimPoint.HasValue,
+            aimPoint = aimPoint.GetValueOrDefault()
         };
+        if (weapons && weapons.target)
+        {
+            NetworkAircraft targetAircraft = weapons.target.GetComponent<NetworkAircraft>();
+            if (targetAircraft) request.targetOwnerId = targetAircraft.OwnerId;
+        }
         if (action == NetworkActionKind.Maneuver && aircraft)
         {
             ManeuverController maneuvers = GetComponent<ManeuverController>();
@@ -155,11 +179,22 @@ public sealed class NetworkAircraft : MonoBehaviour
                     GameManager.I.ProcessNetworkAction(senderId, action);
             }
             else if (senderId == NetworkManager.ServerClientId &&
-                action.ownerId == OwnerId && IsLocallyOwned &&
-                (NetworkActionKind)action.action == NetworkActionKind.Countermeasure)
+                action.ownerId == OwnerId && IsLocallyOwned)
             {
-                Effect.CountermeasureFlare(transform.position - transform.forward * 4);
-                Sfx.PlayAt("countermeasure_release", transform.position);
+                NetworkActionKind kind = (NetworkActionKind)action.action;
+                if (kind == NetworkActionKind.Countermeasure)
+                {
+                    Effect.CountermeasureFlare(transform.position - transform.forward * 4);
+                    Sfx.PlayAt("countermeasure_release", transform.position);
+                }
+                else if (kind == NetworkActionKind.YamatoPrimary ||
+                    kind == NetworkActionKind.YamatoPrimaryCharge ||
+                    kind == NetworkActionKind.YamatoFinal ||
+                    kind == NetworkActionKind.YamatoFlakToggle ||
+                    kind == NetworkActionKind.YamatoFlakVolley ||
+                    kind == NetworkActionKind.YamatoBowCharge ||
+                    kind == NetworkActionKind.YamatoBowFire)
+                    PlayRemoteAction(action);
             }
             else if (!IsLocallyOwned && senderId == NetworkManager.ServerClientId)
             {
@@ -184,6 +219,8 @@ public sealed class NetworkAircraft : MonoBehaviour
                 HealthSystem health = GetComponent<HealthSystem>();
                 if (health) health.ApplyNetworkState(state.hp, state.maxHp, state.leakActive);
                 if (weapons) weapons.ApplyNetworkState(state);
+                YamatoWeaponController yamato = GetComponent<YamatoWeaponController>();
+                if (yamato) yamato.ApplyNetworkState(state);
                 CountermeasureController countermeasures = GetComponent<CountermeasureController>();
                 if (countermeasures)
                     countermeasures.ApplyNetworkState(state.countermeasures, state.countermeasureBoost);
@@ -218,6 +255,35 @@ public sealed class NetworkAircraft : MonoBehaviour
                 break;
             case NetworkActionKind.WeaponMode:
                 if (weapons) weapons.missileSelected = action.key != 0;
+                break;
+            case NetworkActionKind.YamatoPrimary:
+                YamatoWeaponController primary = GetComponent<YamatoWeaponController>();
+                if (primary && action.hasAimPoint) primary.PlayPrimaryVisual(action.aimPoint);
+                break;
+            case NetworkActionKind.YamatoPrimaryCharge:
+                YamatoWeaponController chargingPrimary = GetComponent<YamatoWeaponController>();
+                if (chargingPrimary && action.hasAimPoint)
+                    chargingPrimary.PlayPrimaryChargeVisual(action.aimPoint);
+                break;
+            case NetworkActionKind.YamatoFinal:
+                YamatoWeaponController finalWeapon = GetComponent<YamatoWeaponController>();
+                if (finalWeapon) finalWeapon.PlayFinalVisual();
+                break;
+            case NetworkActionKind.YamatoBowCharge:
+                YamatoWeaponController chargingWeapon = GetComponent<YamatoWeaponController>();
+                if (chargingWeapon) chargingWeapon.PlayBowChargeVisual();
+                break;
+            case NetworkActionKind.YamatoBowFire:
+                YamatoWeaponController firedWeapon = GetComponent<YamatoWeaponController>();
+                if (firedWeapon) firedWeapon.PlayBowFireVisual(action.startPosition, action.flightDirection);
+                break;
+            case NetworkActionKind.YamatoFlakToggle:
+                YamatoWeaponController flak = GetComponent<YamatoWeaponController>();
+                if (flak) flak.SetFlakEnabled(action.key != 0);
+                break;
+            case NetworkActionKind.YamatoFlakVolley:
+                YamatoWeaponController firingFlak = GetComponent<YamatoWeaponController>();
+                if (firingFlak) firingFlak.PlayFlakVolleyVisual(action.projectileDirections);
                 break;
         }
     }

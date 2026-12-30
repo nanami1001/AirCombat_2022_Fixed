@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using System.Linq;
+using System.Collections.Generic;
 
 public class GameManager : MonoBehaviour
 {
@@ -8,7 +9,7 @@ public class GameManager : MonoBehaviour
     public const float CombatCountdownDuration = 3f;
     const float EnemyAttackGraceDuration = 3f;
 
-    public enum State { MainMenu, Instructions, Settings, Difficulty, AircraftSelect, Loadout, Versus, Countdown, Playing, Ending, Over, NetworkMenu, NetworkRoom }
+    public enum State { MainMenu, Instructions, Settings, Difficulty, AircraftSelect, Loadout, Versus, Countdown, Playing, Ending, Over, NetworkMenu, NetworkRoom, ModeSelect, EnemyCountSelect }
     public static GameManager I { get; private set; }
     public State Current { get; private set; }
     public float Countdown { get; private set; } = 5f;
@@ -29,6 +30,11 @@ public class GameManager : MonoBehaviour
     public string BattleFighterId { get; private set; }
     public bool HasCompleteFighterCatalog { get; private set; }
     public FighterData EnemyFighter { get; private set; }
+    public WeaponController[] Enemies { get; private set; } = new WeaponController[0];
+    public int EnemyCount { get; private set; } = 1;
+    public int AliveEnemyCount => Enemies.Count(enemy =>
+        enemy && enemy.GetComponent<HealthSystem>() && !enemy.GetComponent<HealthSystem>().Dead);
+    public int EnemyKills { get; private set; }
     public int AircraftIndex { get; private set; }
     public float SelectedPayloadLimit => SelectedFighter
         ? Mathf.Min(SelectedFighter.PayloadLimit, GameRules.GameplayPayloadLimit)
@@ -47,6 +53,7 @@ public class GameManager : MonoBehaviour
     public const float ArenaRadius = 1500f;
     public int SelectionRevision { get; private set; }
     public bool IsNetworkBattle { get; private set; }
+    public bool IsCooperativeBattle { get; private set; }
     public bool NetworkMenuOpen { get; private set; }
     public bool NetworkSurrenderConfirm { get; private set; }
     public bool NetworkRoomSelection { get; private set; }
@@ -63,6 +70,7 @@ public class GameManager : MonoBehaviour
 
     public WeaponController Player { get; private set; }
     public WeaponController Enemy { get; private set; }
+    EngagementDirector engagementDirector;
     float battleStartedAt, nextFlybyTime, nextCollisionDamage;
     float enemyAttackAllowedAt;
     int lastCountdownSecond = 6;
@@ -70,6 +78,7 @@ public class GameManager : MonoBehaviour
     float disconnectTimeRemaining;
     float nextNetworkSnapshotTime;
     float networkBattleStartTime;
+    int networkBattleSeed;
     State settingsReturnState = State.MainMenu;
     bool settingsReturnPaused;
     bool hasSettingsReturn;
@@ -81,9 +90,9 @@ public class GameManager : MonoBehaviour
         LoadoutStore.Load();
         FighterData[] loadedFighters = Resources.LoadAll<FighterData>("Fighters/Data");
         FighterData[] catalogFighters = FighterCatalog.Load(loadedFighters);
-        HasCompleteFighterCatalog = catalogFighters.Length == 21;
-        string[] factions = { "US", "CN", "RU", "EU" };
-        int[] expectedCounts = { 7, 5, 5, 4 };
+        HasCompleteFighterCatalog = catalogFighters.Length == 26;
+        string[] factions = { "US", "CN", "RU", "EU", "OT" };
+        int[] expectedCounts = { 7, 5, 6, 5, 3 };
         for (int i = 0; i < factions.Length && HasCompleteFighterCatalog; i++)
         {
             int factionCount = System.Array.FindAll(catalogFighters,
@@ -92,12 +101,12 @@ public class GameManager : MonoBehaviour
         }
         int missingModels = System.Array.FindAll(catalogFighters, fighter => !fighter.ModelPrefab).Length;
         if (HasCompleteFighterCatalog && missingModels > 0)
-            Debug.LogWarning($"{missingModels} 架戰機等待模型資源。放回 Model_fixed 後執行「空戰/從 fighters.json 建立 21 架戰機資產」。");
+            Debug.LogWarning($"{missingModels} 架戰機等待模型資源。確認模型已匯入後執行「空戰/從 fighters.json 建立 26 架戰機資產」。");
         Fighters = HasCompleteFighterCatalog ? catalogFighters : loadedFighters;
         System.Array.Sort(Fighters, (left, right) => left.SortOrder.CompareTo(right.SortOrder));
         if (!HasCompleteFighterCatalog)
         {
-            Debug.LogError($"Expected 21 catalog FighterData assets under Resources/Fighters/Data, found {catalogFighters.Length}. " +
+            Debug.LogError($"Expected 26 catalog FighterData assets under Resources/Fighters/Data, found {catalogFighters.Length}. " +
                 "Check Assets/AirCombat/Resources/Fighters/Data/fighters.json.");
             AircraftIndex = Fighters.Length > 1 ? 1 : 0;
         }
@@ -160,7 +169,8 @@ public class GameManager : MonoBehaviour
     public void BeginNetworkRoomSelection()
     {
         NetworkRoomSelection = true;
-        Current = State.AircraftSelect;
+        // Multiplayer setup order: room mode/count -> difficulty -> fighter.
+        Current = State.Difficulty;
     }
 
     public void ReturnToNetworkRoom()
@@ -211,6 +221,9 @@ public class GameManager : MonoBehaviour
         disconnectTimeRemaining = 0;
         NetworkDisconnectReason = null;
         IsNetworkBattle = true;
+        IsCooperativeBattle = room.matchMode == (int)NetworkMatchMode.Cooperative;
+        networkBattleSeed = Mathf.Max(1, room.battleSeed);
+        EnemyCount = IsCooperativeBattle ? Mathf.Clamp(room.enemyCount, 2, 4) : 1;
         ClearBattle();
         SelectAircraftById(local.fighterId);
         GunIndex = local.gunIndex;
@@ -219,12 +232,22 @@ public class GameManager : MonoBehaviour
         BattleFighterId = localFighter.Id;
         EnemyFighter = remoteFighter;
 
-        Player = Build("Player", new Vector3(0, 500, -500), 0, localFighter);
-        Enemy = Build("Enemy", new Vector3(60, 520, 300), 180, remoteFighter);
-        Player.target = Enemy.GetComponent<HealthSystem>();
-        Enemy.target = Player.GetComponent<HealthSystem>();
+        GameRules.DifficultySpec difficulty = DifficultySettings;
+        bool yamatoBattle = localFighter.IsYamato || remoteFighter.IsYamato;
+        Vector3 playerSpawn = IsCooperativeBattle
+            ? new Vector3(40, 500, -540)
+            : yamatoBattle ? new Vector3(0, 500, -900) : new Vector3(0, 500, -500);
+        Vector3 enemySpawn = IsCooperativeBattle
+            ? new Vector3(80, 500, -570) : new Vector3(60, 520, 300);
+        Player = Build("Player", playerSpawn, 0, localFighter,
+            difficulty.PlayerSpeedMultiplier);
+        Enemy = Build("Enemy", enemySpawn, 180, remoteFighter,
+            difficulty.PlayerSpeedMultiplier);
+        Enemies = IsCooperativeBattle ? new WeaponController[EnemyCount] : new[] { Enemy };
         ConfigureNetworkWeapon(Player, local, localFighter);
         ConfigureNetworkWeapon(Enemy, remote, remoteFighter);
+        Player.SetSimultaneousTargetLimit(localFighter.LockTargets);
+        Enemy.SetSimultaneousTargetLimit(remoteFighter.LockTargets);
         Player.LockAngleMultiplier = 1f;
 
         var localManeuvers = Player.gameObject.AddComponent<ManeuverController>();
@@ -238,14 +261,48 @@ public class GameManager : MonoBehaviour
         var remoteNetwork = Enemy.gameObject.AddComponent<NetworkAircraft>();
         remoteNetwork.Configure(remote.ownerId, false);
 
+        if (IsCooperativeBattle)
+        {
+            for (int i = 0; i < Enemies.Length; i++)
+            {
+                FighterData aiFighter = FindNetworkEnemyFighter(i);
+                Vector3 spawn = CooperativeEnemySpawn(i, Enemies.Length);
+                WeaponController ai = Build("Enemy " + (i + 1), spawn, 180, aiFighter,
+                    difficulty.EnemySpeedMultiplier);
+                Enemies[i] = ai;
+                ConfigureNetworkEnemy(ai, aiFighter, difficulty);
+                NetworkAircraft networkAi = ai.gameObject.AddComponent<NetworkAircraft>();
+                networkAi.Configure(10000 + i, localIsHost);
+            }
+            EnemyFighter = remoteFighter;
+            HealthSystem firstTarget = Enemies[0].GetComponent<HealthSystem>();
+            Player.target = firstTarget;
+            Enemy.target = firstTarget;
+            if (localIsHost)
+            {
+                engagementDirector = gameObject.AddComponent<EngagementDirector>();
+                engagementDirector.Configure(Enemies, new[]
+                {
+                    Player.GetComponent<HealthSystem>(),
+                    Enemy.GetComponent<HealthSystem>()
+                });
+            }
+        }
+        else
+        {
+            Player.target = Enemy.GetComponent<HealthSystem>();
+            Enemy.target = Player.GetComponent<HealthSystem>();
+        }
+
         Camera camera = Camera.main;
         CameraController cameraController = camera.GetComponent<CameraController>();
-        camera.farClipPlane = Mathf.Max(6000f, camera.farClipPlane);
+        cameraController.ConfigureForAircraft(localFighter);
         camera.fieldOfView = 60;
         camera.cullingMask = ~0;
         cameraController.target = Player.transform;
         cameraController.enabled = true;
-        camera.transform.SetPositionAndRotation(Player.transform.position + new Vector3(0, 6, -24),
+        camera.transform.SetPositionAndRotation(Player.transform.position +
+            Player.transform.rotation * new Vector3(0, cameraController.height, -cameraController.distance),
             Player.transform.rotation);
         AudioManager.I.StartBattle(Player.transform, Enemy.transform);
 
@@ -267,6 +324,39 @@ public class GameManager : MonoBehaviour
         Current = State.Versus;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+    }
+
+    // 合作模式編隊：我方中心在 +X 40，敵方中心在 -X 40，敵方採鏡像展開。
+    // 起始距離 1080、接近速度 180，確保倒數後約 3 秒交會且任兩機橫向至少 40。
+    static Vector3 CooperativeEnemySpawn(int index, int count)
+    {
+        Vector3[] offsets;
+        switch (count)
+        {
+            case 4:
+                offsets = new[]
+                {
+                    new Vector3(0, 0, 0), new Vector3(-40, 0, 30),
+                    new Vector3(40, 0, 30), new Vector3(-80, 0, 60)
+                };
+                break;
+            case 3:
+                offsets = new[]
+                {
+                    new Vector3(0, 0, 0), new Vector3(-40, 0, 30),
+                    new Vector3(40, 0, 30)
+                };
+                break;
+            default:
+                offsets = new[]
+                {
+                    new Vector3(0, 0, 0), new Vector3(-40, 0, 30)
+                };
+                break;
+        }
+
+        Vector3 offset = offsets[Mathf.Clamp(index, 0, offsets.Length - 1)];
+        return new Vector3(-40, 500, 540) + offset;
     }
 
     void ConfigureNetworkWeapon(WeaponController controller, NetworkPlayerInfo player, FighterData fighter)
@@ -315,6 +405,99 @@ public class GameManager : MonoBehaviour
         Current = State.AircraftSelect;
     }
 
+    /// <summary>開始遊戲流程第一步：一對一直接選難度，一對多先選敵機數量。</summary>
+    public void SelectBattleMode(bool oneVersusMany)
+    {
+        if (oneVersusMany)
+        {
+            Current = State.EnemyCountSelect;
+            return;
+        }
+        SetEnemyCount(1);
+        Current = State.Difficulty;
+    }
+
+    public void SelectEnemyCount(int count)
+    {
+        SetEnemyCount(count);
+        Current = State.Difficulty;
+    }
+
+    public void SetEnemyCount(int count)
+    {
+        if (NetworkRoomSelection || IsNetworkBattle) return;
+        int next = Mathf.Clamp(count, 1, 5);
+        if (EnemyCount == next) return;
+        EnemyCount = next;
+        SelectionRevision++;
+    }
+
+    public bool CanEnemyAttack(WeaponController aircraft)
+    {
+        return engagementDirector && engagementDirector.IsAttacking(aircraft);
+    }
+
+    public IEnumerable<HealthSystem> GetOpposingTargets(WeaponController owner)
+    {
+        if (!owner) yield break;
+        // 玩家在一對多與聯機合作都應以 Enemies[] 作為完整敵機來源。
+        // 舊邏輯在非合作模式只回傳 Enemy（第一架），導致第一架被擊落後，
+        // CycleTarget、機砲命中掃描與導彈鎖定都找不到第二至第五架敵機。
+        if (owner == Player)
+        {
+            foreach (WeaponController enemy in Enemies)
+            {
+                HealthSystem health = enemy ? enemy.GetComponent<HealthSystem>() : null;
+                if (health && !health.Dead) yield return health;
+            }
+            yield break;
+        }
+
+        if (owner == Enemy)
+        {
+            if (IsCooperativeBattle)
+            {
+                foreach (WeaponController enemy in Enemies)
+                {
+                    HealthSystem health = enemy ? enemy.GetComponent<HealthSystem>() : null;
+                    if (health && !health.Dead) yield return health;
+                }
+                yield break;
+            }
+
+            HealthSystem playerHealth = Player ? Player.GetComponent<HealthSystem>() : null;
+            if (playerHealth && !playerHealth.Dead) yield return playerHealth;
+            yield break;
+        }
+
+        if (Enemies.Contains(owner))
+        {
+            HealthSystem playerHealth = Player ? Player.GetComponent<HealthSystem>() : null;
+            if (playerHealth && !playerHealth.Dead) yield return playerHealth;
+            if (IsCooperativeBattle)
+            {
+                HealthSystem allyHealth = Enemy ? Enemy.GetComponent<HealthSystem>() : null;
+                if (allyHealth && !allyHealth.Dead) yield return allyHealth;
+            }
+            yield break;
+        }
+    }
+
+    public HealthSystem GetEnemyTarget(WeaponController aircraft)
+    {
+        HealthSystem assigned = engagementDirector
+            ? engagementDirector.TargetFor(aircraft) : null;
+        if (assigned && !assigned.Dead) return assigned;
+        HealthSystem player = Player ? Player.GetComponent<HealthSystem>() : null;
+        HealthSystem ally = IsCooperativeBattle && Enemy
+            ? Enemy.GetComponent<HealthSystem>() : null;
+        if (!ally || ally.Dead) return player && !player.Dead ? player : null;
+        if (!player || player.Dead) return ally;
+        float playerDistance = (player.transform.position - aircraft.transform.position).sqrMagnitude;
+        float allyDistance = (ally.transform.position - aircraft.transform.position).sqrMagnitude;
+        return playerDistance <= allyDistance ? player : ally;
+    }
+
     public void SelectAircraft(int index)
     {
         if (Fighters.Length == 0) return;
@@ -334,8 +517,45 @@ public class GameManager : MonoBehaviour
             SelectAircraft(i);
             return true;
         }
+
         Debug.LogError($"Cannot select fighter '{id}': no matching FighterData asset was loaded.");
         return false;
+    }
+
+    FighterData FindNetworkEnemyFighter(int index)
+    {
+        FighterData[] candidates = System.Array.FindAll(Fighters,
+            fighter => fighter && fighter.ModelPrefab && !fighter.IsYamato);
+        if (candidates.Length == 0)
+            candidates = System.Array.FindAll(Fighters, fighter => fighter && fighter.ModelPrefab);
+        if (candidates.Length == 0)
+            throw new System.InvalidOperationException("No imported fighter prefab is available for cooperative AI.");
+        System.Array.Sort(candidates, (left, right) =>
+            string.CompareOrdinal(left.Id, right.Id));
+        return candidates[(networkBattleSeed % candidates.Length + index) % candidates.Length];
+    }
+
+    void ConfigureNetworkEnemy(WeaponController controller, FighterData fighter,
+        GameRules.DifficultySpec difficulty)
+    {
+        int gunIndex = WeaponCatalog.IsLoaded ? WeaponCatalog.DefaultGun(fighter.Id) : 1;
+        int missileIndex = WeaponCatalog.IsLoaded ? WeaponCatalog.DefaultMissile(fighter.Id) : 0;
+        if (missileIndex < 0) missileIndex = 0;
+        controller.Configure(GameRules.Guns[Mathf.Max(0, gunIndex)],
+            GameRules.Missiles[missileIndex], 3,
+            Mathf.Min(fighter.PayloadLimit, GameRules.GameplayPayloadLimit),
+            GameRules.Missiles[missileIndex].HitChance * difficulty.EnemyAccuracy,
+            1f / Mathf.Max(.65f, difficulty.EnemyAccuracy), gunIndex >= 0);
+        controller.lockAngle = AircraftSpecs.LockAngle(fighter);
+        controller.lockRange = fighter.HasCatalogData
+            ? Mathf.Clamp(fighter.LockDistanceKm * 8f, 400f, 1440f)
+            : 900f;
+        controller.DamageScale = difficulty.EnemyDamage;
+        controller.LockTimeMultiplier = difficulty.LockTime;
+        controller.missileSelected = gunIndex < 0;
+        controller.SetSimultaneousTargetLimit(1);
+        controller.gameObject.AddComponent<ManeuverController>().Configure(fighter);
+        controller.gameObject.AddComponent<EnemyAI>().Configure(difficulty, fighter);
     }
 
     public void StartNewGame(string fighterId)
@@ -410,11 +630,13 @@ public class GameManager : MonoBehaviour
         return true;
     }
 
-    public float SelectedLoadoutWeight => GameRules.LoadoutWeight(GunIndex, MissileIndex, MissileCount);
+    public float SelectedLoadoutWeight => SelectedFighter && SelectedFighter.IsYamato
+        ? 0
+        : GameRules.LoadoutWeight(GunIndex, MissileIndex, MissileCount);
     public bool LoadoutOverweight => SelectedFighter != null &&
-        SelectedLoadoutWeight > SelectedPayloadLimit;
+        !SelectedFighter.IsYamato && SelectedLoadoutWeight > SelectedPayloadLimit;
     public bool LoadoutValid => SelectedFighter != null &&
-        (!WeaponCatalog.IsLoaded ||
+        (SelectedFighter.IsYamato || !WeaponCatalog.IsLoaded ||
          (WeaponCatalog.IsMissileCompatible(SelectedFighterId, MissileIndex) &&
           (GunIndex < 0 || WeaponCatalog.IsGunCompatible(SelectedFighterId, GunIndex)) &&
           MissileCount >= 0 && MissileCount <= GameRules.Missiles[MissileIndex].Maximum));
@@ -455,6 +677,7 @@ public class GameManager : MonoBehaviour
     public void StartNewGame()
     {
         IsNetworkBattle = false;
+        IsCooperativeBattle = false;
         NetworkMenuOpen = false;
         NetworkSurrenderConfirm = false;
         disconnectTimeRemaining = 0;
@@ -473,8 +696,11 @@ public class GameManager : MonoBehaviour
             Debug.LogWarning($"Starting overweight: {SelectedLoadoutWeight:0} kg exceeds " +
                 $"{SelectedPayloadLimit:0} kg for {SelectedFighter.Id}; speed and maneuverability are reduced.");
         FighterData aircraft = SelectedFighter;
-        // 每場隨機挑選敵機（含與玩家同型）
-        FighterData[] available = System.Array.FindAll(Fighters, fighter => fighter.ModelPrefab);
+        // 單人敵機不隨機抽到沒有一般機砲與導彈 AI 的大和號。
+        FighterData[] available = System.Array.FindAll(Fighters,
+            fighter => fighter.ModelPrefab && !fighter.IsYamato);
+        if (available.Length == 0)
+            available = System.Array.FindAll(Fighters, fighter => fighter.ModelPrefab);
         FighterData enemyAircraft = available.Length > 0 ? available[Random.Range(0, available.Length)] : aircraft;
         if (!aircraft.ModelPrefab || !enemyAircraft.ModelPrefab)
         {
@@ -493,55 +719,79 @@ public class GameManager : MonoBehaviour
         BattleFighterId = aircraft.Id;
 
         GameRules.DifficultySpec difficulty = DifficultySettings;
-        Player = Build("Player", new Vector3(0, 500, -500), 0, aircraft);
-        Enemy = Build("Enemy", new Vector3(60, 520, 300), 180, enemyAircraft);
-        EnemyFighter = enemyAircraft;
+        bool yamatoBattle = aircraft.IsYamato || enemyAircraft.IsYamato;
+        Vector3 playerSpawn = yamatoBattle ? new Vector3(0, 500, -900) : new Vector3(0, 500, -500);
+        Vector3 enemySpawn = new Vector3(60, 520, 300);
+        Player = Build("Player", playerSpawn, 0, aircraft,
+            difficulty.PlayerSpeedMultiplier, EnemyCount);
+        Player.GetComponent<CountermeasureController>().ApplyCombatCompensation(EnemyCount);
+        Enemies = new WeaponController[EnemyCount];
+        EnemyFighter = null;
+        for (int i = 0; i < EnemyCount; i++)
+        {
+            FighterData enemySpec = available[Random.Range(0, available.Length)];
+            float lateral = (i - (EnemyCount - 1) * .5f) * 55f;
+            Vector3 spawn = enemySpawn + new Vector3(lateral, (i % 2) * 12f, 0);
+            WeaponController enemyWeapon = Build("Enemy " + (i + 1), spawn, 180,
+                enemySpec, difficulty.EnemySpeedMultiplier);
+            Enemies[i] = enemyWeapon;
+            if (i == 0) EnemyFighter = enemySpec;
+            enemyWeapon.target = Player.GetComponent<HealthSystem>();
+
+            int aircraftGunIndex = WeaponCatalog.IsLoaded
+                ? WeaponCatalog.DefaultGun(enemySpec.Id) : 1;
+            int aircraftMissileIndex = WeaponCatalog.IsLoaded
+                ? WeaponCatalog.DefaultMissile(enemySpec.Id) : 0;
+            if (aircraftMissileIndex < 0) aircraftMissileIndex = 0;
+            enemyWeapon.Configure(GameRules.Guns[Mathf.Max(0, aircraftGunIndex)],
+                GameRules.Missiles[aircraftMissileIndex], 3,
+                Mathf.Min(enemySpec.PayloadLimit, GameRules.GameplayPayloadLimit),
+                GameRules.Missiles[aircraftMissileIndex].HitChance * difficulty.EnemyAccuracy,
+                1f / Mathf.Max(.65f, difficulty.EnemyAccuracy), aircraftGunIndex >= 0);
+            enemyWeapon.lockAngle = AircraftSpecs.LockAngle(enemySpec);
+            enemyWeapon.lockRange = enemySpec.HasCatalogData
+                ? Mathf.Clamp(enemySpec.LockDistanceKm * 8f, 400f, 1440f)
+                : 900f;
+            enemyWeapon.DamageScale = difficulty.EnemyDamage;
+            enemyWeapon.missileSelected = aircraftGunIndex < 0;
+            enemyWeapon.LockTimeMultiplier = difficulty.LockTime;
+            enemyWeapon.gameObject.AddComponent<ManeuverController>().Configure(enemySpec);
+            enemyWeapon.gameObject.AddComponent<EnemyAI>().Configure(difficulty, enemySpec);
+        }
+        Enemy = Enemies[0];
         Player.target = Enemy.GetComponent<HealthSystem>();
-        Enemy.target = Player.GetComponent<HealthSystem>();
 
         int playerGunIndex = Mathf.Max(0, GunIndex);
         Player.Configure(GameRules.Guns[playerGunIndex], GameRules.Missiles[MissileIndex],
             MissileCount, SelectedPayloadLimit, GameRules.Missiles[MissileIndex].HitChance,
             difficulty.AimSpread, GunIndex >= 0);
+        Player.SetSimultaneousTargetLimit(aircraft.LockTargets);
+        Player.ApplyEnemyCountCompensation(EnemyCount, GunIndex, MissileIndex);
         Player.lockAngle = AircraftSpecs.LockAngle(aircraft);
         Player.lockRange = aircraft.HasCatalogData
             ? Mathf.Clamp(aircraft.LockDistanceKm * 8f, 400f, 1440f)
             : 1100f;
         Player.LockTimeMultiplier = .85f;
-        int enemyGunIndex = WeaponCatalog.IsLoaded ? WeaponCatalog.DefaultGun(enemyAircraft.Id) : 1;
-        int enemyMissileIndex = WeaponCatalog.IsLoaded ? WeaponCatalog.DefaultMissile(enemyAircraft.Id) : 0;
-        if (enemyMissileIndex < 0) enemyMissileIndex = 0;
-        Enemy.Configure(GameRules.Guns[Mathf.Max(0, enemyGunIndex)],
-            GameRules.Missiles[enemyMissileIndex], 3,
-            Mathf.Min(enemyAircraft.PayloadLimit, GameRules.GameplayPayloadLimit),
-            GameRules.Missiles[enemyMissileIndex].HitChance * difficulty.EnemyAccuracy,
-            1f / Mathf.Max(.65f, difficulty.EnemyAccuracy), enemyGunIndex >= 0);
-        Enemy.lockAngle = AircraftSpecs.LockAngle(enemyAircraft);
-        Enemy.lockRange = enemyAircraft.HasCatalogData
-            ? Mathf.Clamp(enemyAircraft.LockDistanceKm * 8f, 400f, 1440f)
-            : 900f;
-        Enemy.gunDamage *= difficulty.EnemyDamage;
-        Enemy.DamageScale = difficulty.EnemyDamage;
-        Enemy.missileSelected = enemyGunIndex < 0;
-        Enemy.LockTimeMultiplier = difficulty.LockTime;
         Player.LockAngleMultiplier = difficulty.PlayerLockTolerance;
-        Enemy.gameObject.AddComponent<ManeuverController>().Configure(enemyAircraft);
-        Enemy.gameObject.AddComponent<EnemyAI>().Configure(difficulty, enemyAircraft);
         Player.gameObject.AddComponent<ManeuverController>().Configure(aircraft);
         Player.gameObject.AddComponent<PlayerPilot>();
+        engagementDirector = gameObject.AddComponent<EngagementDirector>();
+        engagementDirector.Configure(Enemies);
 
         Camera camera = Camera.main;
         CameraController cameraController = camera.GetComponent<CameraController>();
-        camera.farClipPlane = Mathf.Max(6000f, camera.farClipPlane);
+        cameraController.ConfigureForAircraft(aircraft);
         camera.fieldOfView = 60;
         camera.cullingMask = ~0;
         cameraController.target = Player.transform;
         cameraController.enabled = true;
-        camera.transform.SetPositionAndRotation(Player.transform.position + new Vector3(0, 6, -24),
+        camera.transform.SetPositionAndRotation(Player.transform.position +
+            Player.transform.rotation * new Vector3(0, cameraController.height, -cameraController.distance),
             Player.transform.rotation);
         AudioManager.I.StartBattle(Player.transform, Enemy.transform);
 
         ShotsFired = Hits = 0;
+        EnemyKills = 0;
         GunShotsFired = GunHits = 0;
         MissileShotsFired = MissileHits = 0;
         CountermeasureEvades = 0;
@@ -572,7 +822,11 @@ public class GameManager : MonoBehaviour
         foreach (ProjectileController projectile in FindObjectsOfType<ProjectileController>())
             Destroy(projectile.gameObject);
         if (Player) Destroy(Player.gameObject);
-        if (Enemy) Destroy(Enemy.gameObject);
+        if (Enemy && Enemy != Player && !Enemies.Contains(Enemy))
+            Destroy(Enemy.gameObject);
+        foreach (WeaponController enemy in Enemies)
+            if (enemy && enemy != Player) Destroy(enemy.gameObject);
+        if (engagementDirector) Destroy(engagementDirector);
         Camera camera = Camera.main;
         if (camera)
         {
@@ -581,6 +835,8 @@ public class GameManager : MonoBehaviour
         }
         Player = null;
         Enemy = null;
+        Enemies = new WeaponController[0];
+        engagementDirector = null;
         BattleFighterId = null;
         VersusRemaining = 0;
         if (AudioManager.I) AudioManager.I.StopBattle();
@@ -595,10 +851,11 @@ public class GameManager : MonoBehaviour
             if (flight) flight.enabled = enabled && (!IsNetworkBattle || !networkAircraft ||
                 networkAircraft.IsLocallyOwned);
         }
-        if (Enemy)
+        foreach (WeaponController enemy in Enemies)
         {
-            AircraftController flight = Enemy.GetComponent<AircraftController>();
-            NetworkAircraft networkAircraft = Enemy.GetComponent<NetworkAircraft>();
+            if (!enemy) continue;
+            AircraftController flight = enemy.GetComponent<AircraftController>();
+            NetworkAircraft networkAircraft = enemy.GetComponent<NetworkAircraft>();
             if (flight) flight.enabled = enabled && (!IsNetworkBattle || !networkAircraft ||
                 networkAircraft.IsLocallyOwned);
         }
@@ -684,7 +941,8 @@ public class GameManager : MonoBehaviour
         return g;
     }
 
-    WeaponController Build(string name, Vector3 pos, float yaw, FighterData spec)
+    WeaponController Build(string name, Vector3 pos, float yaw, FighterData spec,
+        float maxSpeedMultiplier = 1f, int enemyCompensationCount = 1)
     {
         if (!spec.ModelPrefab)
         {
@@ -694,9 +952,9 @@ public class GameManager : MonoBehaviour
 
         GameObject root = Instantiate(spec.ModelPrefab, pos, Quaternion.Euler(0, yaw, 0));
         root.name = name;
-        root.GetComponent<AircraftController>().Configure(spec);
+        root.GetComponent<AircraftController>().Configure(spec, maxSpeedMultiplier);
         root.GetComponent<HealthSystem>().Init(spec.MaxHP);
-        root.AddComponent<CountermeasureController>().Configure(spec);
+        root.AddComponent<CountermeasureController>().Configure(spec, enemyCompensationCount);
         foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
         {
             renderer.enabled = true;
@@ -708,6 +966,7 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
+        UpdateCooperativeSpectator();
         var kb = Keyboard.current;
         if (kb != null)
         {
@@ -770,24 +1029,30 @@ public class GameManager : MonoBehaviour
 
         if (CanFight)
         {
-            if (Time.time >= nextCollisionDamage &&
-                Vector3.Distance(Player.transform.position, Enemy.transform.position) < 8)
+            foreach (WeaponController enemy in Enemies)
             {
-                nextCollisionDamage = Time.time + 1;
-                Vector3 impact = (Player.transform.position + Enemy.transform.position) * .5f;
-                Effect.SmallExplosion(impact, 5f);
-                AudioManager.I.PlayAt("explosion_small", impact);
-                Player.GetComponent<HealthSystem>().Damage(25);
-                Enemy.GetComponent<HealthSystem>().Damage(25);
-            }
-            Vector3 separation = Enemy.transform.position - Player.transform.position;
-            Vector3 relativeVelocity = Enemy.GetComponent<AircraftController>().Velocity -
-                Player.GetComponent<AircraftController>().Velocity;
-            if (Time.time >= nextFlybyTime && separation.magnitude < 150 &&
-                Vector3.Dot(separation.normalized, relativeVelocity) < -100)
-            {
-                AudioManager.I.PlayAt("flyby", (Player.transform.position + Enemy.transform.position) * .5f);
-                nextFlybyTime = Time.time + 4;
+                if (!enemy) continue;
+                HealthSystem enemyHealth = enemy.GetComponent<HealthSystem>();
+                if (!enemyHealth || enemyHealth.Dead) continue;
+                if (Time.time >= nextCollisionDamage &&
+                    Vector3.Distance(Player.transform.position, enemy.transform.position) < 8)
+                {
+                    nextCollisionDamage = Time.time + 1;
+                    Vector3 impact = (Player.transform.position + enemy.transform.position) * .5f;
+                    Effect.SmallExplosion(impact, 5f);
+                    AudioManager.I.PlayAt("explosion_small", impact);
+                    Player.GetComponent<HealthSystem>().Damage(25);
+                    enemyHealth.Damage(25);
+                }
+                Vector3 separation = enemy.transform.position - Player.transform.position;
+                Vector3 relativeVelocity = enemy.GetComponent<AircraftController>().Velocity -
+                    Player.GetComponent<AircraftController>().Velocity;
+                if (Time.time >= nextFlybyTime && separation.magnitude < 150 &&
+                    Vector3.Dot(separation.normalized, relativeVelocity) < -100)
+                {
+                    AudioManager.I.PlayAt("flyby", (Player.transform.position + enemy.transform.position) * .5f);
+                    nextFlybyTime = Time.time + 4;
+                }
             }
         }
 
@@ -803,6 +1068,24 @@ public class GameManager : MonoBehaviour
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !locked;
         Effect.EnforceParticleLimit();
+    }
+
+    void UpdateCooperativeSpectator()
+    {
+        if (!IsCooperativeBattle || !IsNetworkBattle || !Player || !Enemy ||
+            Current == State.Over || Current == State.Ending)
+            return;
+        HealthSystem localHealth = Player.GetComponent<HealthSystem>();
+        HealthSystem allyHealth = Enemy.GetComponent<HealthSystem>();
+        if (!localHealth || !allyHealth || !localHealth.Dead || allyHealth.Dead) return;
+        Camera camera = Camera.main;
+        CameraController controller = camera ? camera.GetComponent<CameraController>() : null;
+        if (controller && controller.target != Enemy.transform)
+        {
+            controller.target = Enemy.transform;
+            AircraftController aircraft = Enemy.GetComponent<AircraftController>();
+            if (aircraft) controller.ConfigureForAircraft(aircraft.Data);
+        }
     }
 
     public void SetPaused(bool p)
@@ -835,6 +1118,7 @@ public class GameManager : MonoBehaviour
         NetworkSurrenderConfirm = false;
         disconnectTimeRemaining = 0;
         IsNetworkBattle = false;
+        IsCooperativeBattle = false;
         ClearBattle();
         if (NetworkSession.I) NetworkSession.I.Stop();
         hasSettingsReturn = false;
@@ -852,6 +1136,7 @@ public class GameManager : MonoBehaviour
         NetworkSurrenderConfirm = false;
         disconnectTimeRemaining = 0;
         IsNetworkBattle = false;
+        IsCooperativeBattle = false;
         battleEnding = false;
         ClearBattle();
         Current = State.NetworkRoom;
@@ -861,10 +1146,39 @@ public class GameManager : MonoBehaviour
 
     public void Destroyed(HealthSystem h)
     {
-        if (battleEnding || Current == State.Over || !Player || !Enemy) return;
+        if (battleEnding || Current == State.Over || !Player || (!Enemy && !IsNetworkBattle)) return;
         if (IsNetworkBattle)
         {
             if (!NetworkSession.I || !NetworkSession.I.IsHost || disconnectTimeRemaining > 0) return;
+            if (IsCooperativeBattle)
+            {
+                WeaponController destroyedCoopAircraft = h.GetComponent<WeaponController>();
+                if (destroyedCoopAircraft == Player || destroyedCoopAircraft == Enemy)
+                {
+                    FreezeAircraft(destroyedCoopAircraft);
+                    StartCoroutine(HideDestroyedAircraft(h));
+                    HealthSystem playerHealth = Player.GetComponent<HealthSystem>();
+                    HealthSystem allyHealth = Enemy.GetComponent<HealthSystem>();
+                    if (playerHealth && playerHealth.Dead && allyHealth && allyHealth.Dead)
+                        FinishNetworkBattle(-2, h);
+                    return;
+                }
+
+                if (destroyedCoopAircraft && Enemies.Contains(destroyedCoopAircraft))
+                {
+                    NotifyTargetDestroyed(h);
+                    EnemyKills++;
+                    FreezeAircraft(destroyedCoopAircraft);
+                    if (AliveEnemyCount > 0)
+                    {
+                        StartCoroutine(HideDestroyedAircraft(h));
+                        return;
+                    }
+                    FinishNetworkBattle(-1, h);
+                    return;
+                }
+                return;
+            }
             long destroyedOwner = GetNetworkAircraft(h.gameObject)
                 ? GetNetworkAircraft(h.gameObject).OwnerId : -1;
             long winnerOwner = destroyedOwner == 0
@@ -874,6 +1188,22 @@ public class GameManager : MonoBehaviour
             FinishNetworkBattle(winnerOwner, h);
             return;
         }
+        // 任何敵機被擊敗後，立即通知所有仍存活的戰鬥單位清除失效目標，
+        // 並選擇下一個可用目標。這同時涵蓋一對多與合作模式的 AI 敵機。
+        NotifyTargetDestroyed(h);
+
+        if (h.gameObject != Player.gameObject)
+        {
+            EnemyKills++;
+            WeaponController destroyedAircraft = h.GetComponent<WeaponController>();
+            FreezeAircraft(destroyedAircraft);
+            if (AliveEnemyCount > 0)
+            {
+                StartCoroutine(HideDestroyedAircraft(h));
+                return;
+            }
+        }
+
         battleEnding = true;
         if (Player)
         {
@@ -884,10 +1214,21 @@ public class GameManager : MonoBehaviour
         BattleDuration = Mathf.Max(0, Time.time - battleStartedAt);
         Current = State.Ending;
         FreezeAircraft(Player);
-        FreezeAircraft(Enemy);
+        foreach (WeaponController enemy in Enemies)
+            if (enemy) FreezeAircraft(enemy);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         StartCoroutine(FinishBattleAfterDestruction(h));
+    }
+
+    void NotifyTargetDestroyed(HealthSystem destroyed)
+    {
+        if (!destroyed) return;
+        if (Player) Player.HandleTargetDestroyed(destroyed);
+        if (Enemy && Enemy != Player) Enemy.HandleTargetDestroyed(destroyed);
+        foreach (WeaponController aircraft in Enemies)
+            if (aircraft && aircraft != Player && aircraft != Enemy)
+                aircraft.HandleTargetDestroyed(destroyed);
     }
 
     public NetworkAircraft GetNetworkAircraft(GameObject aircraftObject)
@@ -900,7 +1241,13 @@ public class GameManager : MonoBehaviour
         NetworkAircraft player = Player ? Player.GetComponent<NetworkAircraft>() : null;
         if (player && player.OwnerId == ownerId) return player;
         NetworkAircraft enemy = Enemy ? Enemy.GetComponent<NetworkAircraft>() : null;
-        return enemy && enemy.OwnerId == ownerId ? enemy : null;
+        if (enemy && enemy.OwnerId == ownerId) return enemy;
+        foreach (WeaponController ai in Enemies)
+        {
+            NetworkAircraft network = ai ? ai.GetComponent<NetworkAircraft>() : null;
+            if (network && network.OwnerId == ownerId) return network;
+        }
+        return null;
     }
 
     public bool ProcessNetworkAction(ulong senderId, NetworkActionState action)
@@ -913,6 +1260,18 @@ public class GameManager : MonoBehaviour
 
         bool accepted = false;
         WeaponController weapons = actor.GetComponent<WeaponController>();
+        NetworkActionKind actionKind = (NetworkActionKind)action.action;
+        if (IsCooperativeBattle &&
+            (actionKind == NetworkActionKind.Gun || actionKind == NetworkActionKind.Missile))
+        {
+            NetworkAircraft requestedTarget = GetNetworkAircraft(action.targetOwnerId);
+            HealthSystem requestedHealth = requestedTarget
+                ? requestedTarget.GetComponent<HealthSystem>() : null;
+            bool isOpponent = requestedHealth &&
+                System.Linq.Enumerable.Contains(GetOpposingTargets(weapons), requestedHealth);
+            if (!isOpponent) return false;
+            weapons.target = requestedHealth;
+        }
         if ((NetworkActionKind)action.action == NetworkActionKind.Maneuver)
         {
             AircraftController flight = actor.GetComponent<AircraftController>();
@@ -952,6 +1311,22 @@ public class GameManager : MonoBehaviour
                 weapons.missileSelected = action.key != 0;
                 accepted = true;
                 break;
+            case NetworkActionKind.YamatoPrimary:
+                YamatoWeaponController yamatoPrimary = actor.GetComponent<YamatoWeaponController>();
+                accepted = yamatoPrimary && action.hasAimPoint &&
+                    yamatoPrimary.FirePrimaryAt(action.aimPoint);
+                if (accepted) action.action = (int)NetworkActionKind.YamatoPrimaryCharge;
+                break;
+            case NetworkActionKind.YamatoFinal:
+                YamatoWeaponController yamatoFinal = actor.GetComponent<YamatoWeaponController>();
+                accepted = yamatoFinal && yamatoFinal.FireFinalWeapon();
+                if (accepted) action.action = (int)NetworkActionKind.YamatoBowCharge;
+                break;
+            case NetworkActionKind.YamatoFlakToggle:
+                YamatoWeaponController yamatoFlak = actor.GetComponent<YamatoWeaponController>();
+                accepted = yamatoFlak && yamatoFlak.ToggleFlak();
+                if (accepted) action.key = yamatoFlak.FlakEnabled ? 1 : 0;
+                break;
             case NetworkActionKind.Surrender:
                 if (senderId != NetworkSession.I.LocalClientId)
                 {
@@ -990,12 +1365,15 @@ public class GameManager : MonoBehaviour
         if (!IsNetworkBattle || !session || !session.IsHost || !Player || !Enemy) return;
         SendNetworkCombatState(Player);
         SendNetworkCombatState(Enemy);
+        foreach (WeaponController ai in Enemies)
+            if (ai) SendNetworkCombatState(ai);
 
         void SendNetworkCombatState(WeaponController aircraft)
         {
             NetworkAircraft network = aircraft.GetComponent<NetworkAircraft>();
             HealthSystem health = aircraft.GetComponent<HealthSystem>();
             CountermeasureController countermeasures = aircraft.GetComponent<CountermeasureController>();
+            YamatoWeaponController yamato = aircraft.GetComponent<YamatoWeaponController>();
             if (!network || !health) return;
             session.SendToRemote(NetworkMessageType.CombatSnapshot, new NetworkCombatState
             {
@@ -1011,7 +1389,12 @@ public class GameManager : MonoBehaviour
                 reload = aircraft.Reload,
                 lockProgress = aircraft.Lock,
                 countermeasures = countermeasures ? countermeasures.Remaining : 0,
-                countermeasureBoost = countermeasures ? countermeasures.BoostTimeRemaining : 0
+                countermeasureBoost = countermeasures ? countermeasures.BoostTimeRemaining : 0,
+                yamatoFlakEnabled = yamato && yamato.FlakEnabled,
+                yamatoPrimaryCooldown = yamato ? yamato.PrimaryCooldownRemaining : 0,
+                yamatoPrimaryChargeRemaining = yamato ? yamato.PrimaryChargeRemaining : 0,
+                yamatoFinalCooldown = yamato ? yamato.FinalCooldownRemaining : 0,
+                yamatoChargeRemaining = yamato ? yamato.BowChargeRemaining : 0
             }, Unity.Netcode.NetworkDelivery.UnreliableSequenced);
         }
     }
@@ -1022,10 +1405,13 @@ public class GameManager : MonoBehaviour
         battleEnding = true;
         NetworkMenuOpen = false;
         NetworkSurrenderConfirm = false;
-        Won = winnerOwnerId == (long)NetworkSession.I.LocalClientId;
+        Won = IsCooperativeBattle
+            ? winnerOwnerId == -1
+            : winnerOwnerId == (long)NetworkSession.I.LocalClientId;
         BattleDuration = Mathf.Max(0, Time.time - battleStartedAt);
         FreezeAircraft(Player);
         FreezeAircraft(Enemy);
+        foreach (WeaponController ai in Enemies) FreezeAircraft(ai);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
@@ -1065,7 +1451,9 @@ public class GameManager : MonoBehaviour
         battleEnding = true;
         NetworkMenuOpen = false;
         NetworkSurrenderConfirm = false;
-        Won = result.winnerOwnerId == (long)NetworkSession.I.LocalClientId;
+        Won = IsCooperativeBattle
+            ? result.winnerOwnerId == -1
+            : result.winnerOwnerId == (long)NetworkSession.I.LocalClientId;
         BattleDuration = Mathf.Max(0, result.duration);
         bool localIsHost = NetworkSession.I.IsHost;
         HostGunShots = result.hostGunShots;
@@ -1085,18 +1473,33 @@ public class GameManager : MonoBehaviour
         Hits = GunHits + MissileHits;
         FreezeAircraft(Player);
         FreezeAircraft(Enemy);
+        foreach (WeaponController ai in Enemies) FreezeAircraft(ai);
         Current = State.Over;
         if (AudioManager.I) AudioManager.I.PlayResult(Won);
     }
 
     void FreezeAircraft(WeaponController aircraft)
     {
+        if (!aircraft) return;
         AircraftController flight = aircraft.GetComponent<AircraftController>();
         if (flight) flight.enabled = false;
         PlayerPilot pilot = aircraft.GetComponent<PlayerPilot>();
         if (pilot) pilot.enabled = false;
         EnemyAI ai = aircraft.GetComponent<EnemyAI>();
         if (ai) ai.enabled = false;
+    }
+
+    System.Collections.IEnumerator HideDestroyedAircraft(HealthSystem destroyed)
+    {
+        Vector3 position = destroyed.transform.position;
+        if (AudioManager.I) AudioManager.I.PlayAt("explosion_small", position);
+        Effect.SmallExplosion(position, 4f);
+        yield return new WaitForSeconds(1.5f);
+        if (!destroyed) yield break;
+        foreach (Renderer renderer in destroyed.GetComponentsInChildren<Renderer>(true))
+            renderer.enabled = false;
+        foreach (Collider collider in destroyed.GetComponentsInChildren<Collider>(true))
+            collider.enabled = false;
     }
 
     System.Collections.IEnumerator FinishBattleAfterDestruction(HealthSystem destroyed)
@@ -1121,6 +1524,13 @@ public class GameManager : MonoBehaviour
     void ApplyLoadoutForSelectedFighter()
     {
         if (!SelectedFighter) return;
+        if (SelectedFighter.IsYamato)
+        {
+            GunIndex = 0;
+            MissileIndex = 0;
+            MissileCount = 0;
+            return;
+        }
         int gunIndex = WeaponCatalog.IsLoaded
             ? WeaponCatalog.DefaultGun(SelectedFighter.Id)
             : Mathf.Clamp(GunIndex, 0, GameRules.Guns.Length - 1);

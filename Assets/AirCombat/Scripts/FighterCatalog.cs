@@ -11,9 +11,10 @@ public static class FighterCatalog
     public sealed class Entry
     {
         public string id, name, faction, country, generation, role, gun, model;
-        public int speed, agility, durability, radar, lockKm, lockTargets, payloadKg;
+        public int speed, agility, durability, radar, lockKm, lockTargets, payloadKg, countermeasureCount;
+        public float minSpeed;
         public string[] missiles, maneuvers;
-        public bool afterburner;
+        public bool afterburner, canHover, invertCameraVertical, isYamato;
         public float[] nose, up;
     }
 
@@ -34,6 +35,14 @@ public static class FighterCatalog
             Entry e = file.fighters[i];
             FighterData data = Array.Find(assets, a => a.HasCatalogData && a.Id == e.id);
             if (!data) data = Create(e, i);
+            data.MinSpeed = e.canHover || e.isYamato
+                ? e.minSpeed
+                : e.minSpeed > 0 ? e.minSpeed : 50;
+            if (data.CountermeasureCount <= 0)
+                data.CountermeasureCount = e.countermeasureCount > 0 ? e.countermeasureCount : 4;
+            data.CanHover = e.canHover;
+            data.InvertCameraVertical = e.invertCameraVertical;
+            data.IsYamato = e.isYamato;
             result.Add(data);
         }
         return result.ToArray();
@@ -58,8 +67,10 @@ public static class FighterCatalog
         d.Missiles = e.missiles;
         d.Maneuvers = e.maneuvers ?? new string[0];
         d.Afterburner = e.afterburner;
+        d.InvertCameraVertical = e.invertCameraVertical;
         d.GunName = e.gun;
         d.PayloadLimit = e.payloadKg;
+        d.CountermeasureCount = e.countermeasureCount > 0 ? e.countermeasureCount : 4;
         d.SortOrder = order;
         return d;
     }

@@ -14,5 +14,7 @@
   "afterburnerFx": true,
   "vaporFx": true,
   "dynamicLights": true,
+  "screenShake": false,
+  "gForceEffect": true,
   "f14WingSweepKey": "B"
 }

@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36ca549fa3d5f5144891a2ebbb419be0, type: 3}
+  m_Name: F2
+  m_EditorClassIdentifier: 
+  Id: F2
+  DisplayName: Mitsubishi F-2
+  ModelPrefab: {fileID: 5259472619644890983, guid: 17aa6b967ea800a4094756c6a5ec3aff, type: 3}
+  PrefabPath: Assets/AirCombat/Resources/Fighters/Prefabs/F2.prefab
+  Faction: OT
+  Country: "\u65E5\u672C"
+  Generation: "\u56DB\u4EE3\u534A"
+  Role: "\u591A\u7528\u9014\u6230\u9B25\u6A5F"
+  Speed: 82
+  Agility: 80
+  Durability: 72
+  MinSpeed: 50
+  CanHover: 0
+  InvertCameraVertical: 0
+  IsYamato: 0
+  Radar: 82
+  LockDistanceKm: 100
+  LockTargets: 4
+  Missiles:
+  - AIM-9X
+  - AIM-120C
+  Maneuvers: []
+  Afterburner: 0
+  GunName: JM61A1 20mm
+  ModelForward: {x: 0, y: 0, z: 1}
+  ModelUp: {x: 0, y: 1, z: 0}
+  MaxHP: 72
+  MaxSpeed: 82
+  RollSpeed: 110
+  PitchSpeed: 79
+  PayloadLimit: 8000
+  CountermeasureCount: 4
+  ModelForwardYaw: 0
+  Description: "\u591A\u7528\u9014\u6230\u9B25\u6A5F"
+  SortOrder: 23

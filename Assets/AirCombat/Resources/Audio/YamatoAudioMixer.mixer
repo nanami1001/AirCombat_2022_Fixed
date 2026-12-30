@@ -1,0 +1,176 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!244 &-3001189016323179106
+AudioMixerEffectController:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: 5446b350afad7e945b48d5062ced9fa0
+  m_EffectName: Compressor
+  m_MixLevel: 00000000000000000000000000000000
+  m_Parameters:
+  - m_ParameterName: Threshold
+    m_GUID: 2677434c9a732444c8c1ff551926e9d6
+  - m_ParameterName: Attack
+    m_GUID: f21f745cb9301dd43acd7cc43a4790e9
+  - m_ParameterName: Release
+    m_GUID: b3fc0a6febf3fae48a665b67eb4a778c
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!243 &7367021095507579126
+AudioMixerGroupController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Yamato
+  m_AudioMixer: {fileID: 24100000}
+  m_GroupID: f0d754c347316704498b762a0df4f903
+  m_Children: []
+  m_Volume: 502f1a074ac054f4491d49b9ea6b00de
+  m_Pitch: 6fe56701d9060d747b0e52ad003dfdf1
+  m_Send: 00000000000000000000000000000000
+  m_Effects:
+  - {fileID: -1717837595461273658}
+  - {fileID: 8814767167324534840}
+  m_UserColorIndex: 0
+  m_Mute: 0
+  m_Solo: 0
+  m_BypassEffects: 0
+--- !u!244 &8814767167324534840
+AudioMixerEffectController:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: 32805311603c3264899a12989c29531b
+  m_EffectName: Compressor
+  m_MixLevel: 00000000000000000000000000000000
+  m_Parameters:
+  - m_ParameterName: Threshold
+    m_GUID: 288b81a505b39a24da8e18be7d124ae6
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!244 &-1717837595461273658
+AudioMixerEffectController:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: 4ee6d733810dd484494efa8de4b506b6
+  m_EffectName: Attenuation
+  m_MixLevel: 2db93a864c0a8184db308174237f4dda
+  m_Parameters: []
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!241 &24100000
+AudioMixerController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: YamatoAudioMixer
+  m_OutputGroup: {fileID: 0}
+  m_MasterGroup: {fileID: 24300002}
+  m_Snapshots:
+  - {fileID: 24500006}
+  m_StartSnapshot: {fileID: 24500006}
+  m_SuspendThreshold: -80
+  m_EnableSuspend: 1
+  m_UpdateMode: 0
+  m_ExposedParameters:
+  - guid: cdc056541f4f39c45aaa0819318f8be8
+    name: YamatoGain
+  m_AudioMixerGroupViews: []
+  m_CurrentViewIndex: 0
+  m_TargetSnapshot: {fileID: 24500006}
+--- !u!243 &24300002
+AudioMixerGroupController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Master
+  m_AudioMixer: {fileID: 24100000}
+  m_GroupID: 2b8837589d4cb5343a756af411f6c5bf
+  m_Children:
+  - {fileID: 636282047016486521}
+  m_Volume: 932847c440ae67d4fb927792e8cf5bd1
+  m_Pitch: cabc0bfa5d75980488ec0b4cbd59e921
+  m_Send: 00000000000000000000000000000000
+  m_Effects:
+  - {fileID: 24400004}
+  m_UserColorIndex: 0
+  m_Mute: 0
+  m_Solo: 0
+  m_BypassEffects: 0
+--- !u!244 &24400004
+AudioMixerEffectController:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: 27217b13afda9694b9fc26c9c7ee8937
+  m_EffectName: Attenuation
+  m_MixLevel: b5cdcd12c8d75d84ca9e4616ddee828a
+  m_Parameters: []
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!245 &24500006
+AudioMixerSnapshotController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Snapshot
+  m_AudioMixer: {fileID: 24100000}
+  m_SnapshotID: c5b664c5f1a1e5740b18b6d57dc911ae
+  m_FloatValues:
+    cdc056541f4f39c45aaa0819318f8be8: 9.5
+    2677434c9a732444c8c1ff551926e9d6: -4
+    f21f745cb9301dd43acd7cc43a4790e9: 1
+    b3fc0a6febf3fae48a665b67eb4a778c: 100
+  m_TransitionOverrides: {}
+--- !u!243 &636282047016486521
+AudioMixerGroupController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Yamato
+  m_AudioMixer: {fileID: 24100000}
+  m_GroupID: 07b421039c5499b4d928503ea05d63b0
+  m_Children: []
+  m_Volume: cdc056541f4f39c45aaa0819318f8be8
+  m_Pitch: ca8113911d0128a4faa9225c8cc20f7f
+  m_Send: 00000000000000000000000000000000
+  m_Effects:
+  - {fileID: 6414754397362884139}
+  - {fileID: -3001189016323179106}
+  m_UserColorIndex: 0
+  m_Mute: 0
+  m_Solo: 0
+  m_BypassEffects: 0
+--- !u!244 &6414754397362884139
+AudioMixerEffectController:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: 62a67369d6016a84abb364e6c6c2ed54
+  m_EffectName: Attenuation
+  m_MixLevel: 0612171d512f0ce478f96f37cfc9216f
+  m_Parameters: []
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0

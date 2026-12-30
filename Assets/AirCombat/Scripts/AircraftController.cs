@@ -6,7 +6,13 @@ public class AircraftController : MonoBehaviour
 {
     public float minSpeed = 50, maxSpeed = 160, acceleration = 45;
     public float pitchRate = 70, rollRate = 120, yawRate = 30, bankTurnRate = 35, autoLevel = 1.5f;
+    bool hoverCapable;
+    bool yamato;
+    public FighterData Data { get; private set; }
     public float ManeuverabilityMultiplier { get; set; } = 1;
+    public bool CanHover => hoverCapable;
+    public bool IsYamato => yamato;
+    public bool InvertCameraVertical { get; private set; }
     public float Speed { get; private set; } = 90;
     public float TargetSpeed { get; private set; } = 90;
     public Vector3 FlightDirection => flightDirection;
@@ -42,9 +48,15 @@ public class AircraftController : MonoBehaviour
 
     public Bounds VisualBounds => visualBounds;
 
-    public void Configure(FighterData spec)
+    public void Configure(FighterData spec, float maxSpeedMultiplier = 1f)
     {
-        maxSpeed = spec.MaxSpeed;
+        Data = spec;
+        yamato = spec.IsYamato;
+        minSpeed = Mathf.Max(0, spec.MinSpeed);
+        maxSpeed = yamato ? spec.MaxSpeed : spec.MaxSpeed * Mathf.Clamp(maxSpeedMultiplier, .1f, 2f);
+        minSpeed = Mathf.Min(minSpeed, maxSpeed);
+        hoverCapable = spec.CanHover;
+        InvertCameraVertical = spec.InvertCameraVertical;
         rollRate = spec.RollSpeed;
         pitchRate = spec.PitchSpeed;
         Speed = Mathf.Min(90, maxSpeed);
@@ -133,6 +145,13 @@ public class AircraftController : MonoBehaviour
 
     void GetSpeedEnvelope(out float effectiveMinSpeed, out float effectiveMaxSpeed)
     {
+        if (yamato)
+        {
+            effectiveMinSpeed = Mathf.Min(minSpeed, maxSpeed);
+            effectiveMaxSpeed = maxSpeed;
+            return;
+        }
+
         float normalizedLoad = Mathf.Clamp01(LoadRatio);
         float loadSpeedScale = 1 - .25f * normalizedLoad;
         float sweep = wingSweep ? wingSweep.SweepRatio : 1f;
@@ -157,7 +176,7 @@ public class AircraftController : MonoBehaviour
         }
 
         visualBounds = ModelLoader.Fit(transform, modelRoot,
-            spec.ModelCorrection, AircraftSpecs.ModelSize);
+            spec.ModelCorrection, AircraftSpecs.ModelSizeFor(spec));
         PlaceWeaponPoints(visualBounds.extents);
     }
 
@@ -187,6 +206,7 @@ public class AircraftController : MonoBehaviour
         float accelerationScale = (1 - .25f * normalizedLoad) * afterburnerAccelerationMultiplier;
         float sweep = wingSweep ? wingSweep.SweepRatio : 1f;
         float wingHandlingScale = wingSweep ? Mathf.Lerp(1.25f, .8f, sweep) : 1f;
+        float hoverHandlingScale = HoverTurnScale();
         float effectiveMinSpeed, effectiveMaxSpeed;
         GetSpeedEnvelope(out effectiveMinSpeed, out effectiveMaxSpeed);
         TargetSpeed = Mathf.Clamp(TargetSpeed + throttle * acceleration * accelerationScale * dt,
@@ -222,15 +242,15 @@ public class AircraftController : MonoBehaviour
         }
         else if (steer.HasValue)
         {
-            Turn(steer.Value, 55 * agility * ManeuverabilityMultiplier * wingHandlingScale);
+            Turn(steer.Value, 55 * agility * ManeuverabilityMultiplier * wingHandlingScale * hoverHandlingScale);
             flightDirection = transform.forward;
         }
         else
         {
-            transform.Rotate(-pitch * pitchRate * agility * wingHandlingScale *
+            transform.Rotate(-pitch * pitchRate * agility * wingHandlingScale * hoverHandlingScale *
                     afterburnerPitchRateMultiplier * dt,
-                yaw * yawRate * agility * wingHandlingScale * dt,
-                roll * rollRate * agility * wingHandlingScale * dt, Space.Self);
+                yaw * yawRate * agility * wingHandlingScale * hoverHandlingScale * dt,
+                roll * rollRate * agility * wingHandlingScale * hoverHandlingScale * dt, Space.Self);
             if (Mathf.Abs(transform.forward.y) < .9f)
             {
                 float bank = Vector3.SignedAngle(Vector3.ProjectOnPlane(Vector3.up, transform.forward), transform.up, transform.forward);
@@ -244,4 +264,7 @@ public class AircraftController : MonoBehaviour
 
     void Turn(Vector3 dir, float rate) =>
         transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(dir), rate * Time.deltaTime);
+
+    float HoverTurnScale() =>
+        hoverCapable && Speed <= Mathf.Max(1f, maxSpeed * .05f) ? .25f : 1f;
 }

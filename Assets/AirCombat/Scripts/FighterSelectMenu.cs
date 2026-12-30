@@ -12,8 +12,9 @@ namespace FighterSelect
     {
         public string id, name, faction, country, generation, role, gun, model;
         public int speed, agility, durability, radar, lockKm, lockTargets, payloadKg;
+        public float minSpeed;
         public string[] missiles, maneuvers;
-        public bool afterburner;
+        public bool afterburner, canHover, isYamato;
         public float[] nose, up;
     }
     [Serializable] public class FighterList { public FighterData[] fighters; }
@@ -32,7 +33,11 @@ namespace FighterSelect
         public static string SelectedFighterId { get; private set; }
         public static GameObject SelectedPrefab { get; private set; }
 
-        static readonly string[,] Tabs = { { "US", "美國" }, { "CN", "中國" }, { "RU", "俄羅斯" }, { "EU", "歐洲" } };
+        static readonly string[,] Tabs =
+        {
+            { "US", "美國" }, { "CN", "中國" }, { "RU", "俄羅斯" },
+            { "EU", "歐洲" }, { "OT", "其他" }
+        };
         static readonly Color Bg = Hex(0x0E141C), Panel = Hex(0x1A2430), PanelOn = Hex(0x25405C),
             Accent = Hex(0x3FA9F5), TextMain = Hex(0xEAF2FA), TextDim = Hex(0x93A7BC);
 
@@ -48,6 +53,7 @@ namespace FighterSelect
         UI.Text maneuverLabel, maneuverTooltip;
         UI.Image maneuverTooltipPanel;
         UI.Button sweepButton;
+        UI.Button loadoutButton;
         GameObject menuCanvas;
         Coroutine thumbnailRenderer;
         Camera thumbCamera, previewCamera;
@@ -192,7 +198,8 @@ namespace FighterSelect
                 : null;
             Transform modelRoot = gameFighter ? model.transform.Find("ModelRoot") : null;
             if (modelRoot)
-                ModelLoader.Fit(model.transform, modelRoot, gameFighter.ModelCorrection, AircraftSpecs.ModelSize);
+                ModelLoader.Fit(model.transform, modelRoot, gameFighter.ModelCorrection,
+                    AircraftSpecs.ModelSizeFor(gameFighter));
             else
                 holder.localRotation = Quaternion.Inverse(Quaternion.LookRotation(V(f.nose), V(f.up)));
 
@@ -276,7 +283,7 @@ namespace FighterSelect
             {
                 string key = Tabs[i, 0];
                 var tab = MakeButton(root, key + "  " + Tabs[i, 1], 28, () => ShowFaction(key));
-                Place(tab.GetComponent<RectTransform>(), 360 + i * 230, 20, 214, 60);
+                Place(tab.GetComponent<RectTransform>(), 360 + i * 195, 20, 180, 60);
                 tabButtons[key] = tab.GetComponent<UI.Image>();
             }
 
@@ -323,8 +330,8 @@ namespace FighterSelect
             sweepButton = MakeButton(side.transform, "機翼：後掠（按下展開）", 24, ToggleSweep);
             Place(sweepButton.GetComponent<RectTransform>(), 20, 770, 474, 60);
             sweepLabel = sweepButton.GetComponentInChildren<UI.Text>();
-            var loadout = MakeButton(side.transform, "掛載設定", 26, OpenLoadout);
-            Place(loadout.GetComponent<RectTransform>(), 20, 850, 220, 90);
+            loadoutButton = MakeButton(side.transform, "掛載設定", 26, OpenLoadout);
+            Place(loadoutButton.GetComponent<RectTransform>(), 20, 850, 220, 90);
             string confirmLabel = GameManager.I && GameManager.I.NetworkRoomSelection
                 ? "確認選機" : "出擊";
             var confirm = MakeButton(side.transform, confirmLabel, 34, Confirm);
@@ -380,9 +387,12 @@ namespace FighterSelect
             Stat(t, "機動性", f.agility, 370);
             Stat(t, "耐久度", f.durability, 400);
             Stat(t, "雷達", f.radar, 430);
-            string info = "鎖定：" + f.lockKm + " km／同時 " + f.lockTargets + " 目標\n" +
-                          "最大掛載：" + f.payloadKg.ToString("N0") + " kg\n" +
-                          "導彈：" + string.Join("、", f.missiles) + "\n機砲：" + f.gun;
+            string info = f.isYamato
+                ? "血量：114514\n主砲傷害：50　高射炮傷害：5\n艦艏巨砲傷害：676767"
+                : "鎖定：" + f.lockKm + " km／同時 " + f.lockTargets + " 目標\n" +
+                  "最大掛載：" + f.payloadKg.ToString("N0") + " kg\n" +
+                  (f.canHover ? "具備定點懸停能力\n" : "") +
+                  "導彈：" + string.Join("、", f.missiles) + "\n機砲：" + f.gun;
             Place(Label(t, info, 20, TextMain, TextAnchor.UpperLeft).rectTransform, 16, 468, 404, 144);
             UI.Text maneuver = Label(t, "特殊機動：" +
                 ManeuverCatalog.DisplayText(f.maneuvers, f.afterburner), 18,
@@ -401,11 +411,14 @@ namespace FighterSelect
         void Select(FighterData f)
         {
             selected = f;
+            if (loadoutButton) loadoutButton.interactable = !f.isYamato;
             if (GameManager.I) GameManager.I.SelectAircraftById(f.id);
             foreach (var kv in cardBackgrounds) kv.Value.color = kv.Key == f.id ? PanelOn : Panel;
             previewName.text = f.name;
             previewInfo.text = f.country + "\n" + f.generation + "\n" + f.role + "\n\n" +
-                               "導彈：" + string.Join("、", f.missiles) + "\n機砲：" + f.gun;
+                (f.isYamato
+                    ? "血量 114514　機動性 100\n主砲 50　高射炮 5\n艦艏巨砲 676767"
+                    : "導彈：" + string.Join("、", f.missiles) + "\n機砲：" + f.gun);
             maneuverLabel.text = "特殊機動：" +
                 ManeuverCatalog.DisplayText(f.maneuvers, f.afterburner);
             maneuverLabel.color = f.afterburner ? new Color(1f, .62f, .15f) : TextMain;
@@ -449,6 +462,38 @@ namespace FighterSelect
         void Confirm()
         {
             if (selected == null) return;
+            if (selected.isYamato)
+            {
+                ShowYamatoWarning();
+                return;
+            }
+            ConfirmSelected();
+        }
+
+        void ShowYamatoWarning()
+        {
+            var overlay = Box("Yamato Warning Overlay", menuCanvas.transform,
+                new Color(0, 0, 0, .78f));
+            Stretch(overlay.rectTransform);
+            var panel = Box("Yamato Warning", overlay.transform, Panel);
+            Place(panel.rectTransform, 470, 310, 980, 460);
+            var message = Label(panel.transform,
+                "遊玩體驗提醒\n\n若在聯機模式中使用此選擇，可能會對雙方玩家的遊玩體驗造成不適，請確認是否繼續使用。",
+                30, TextMain, TextAnchor.MiddleCenter);
+            Place(message.rectTransform, 32, 38, 916, 270);
+            var cancel = MakeButton(panel.transform, "取消", 28, () => Destroy(overlay.gameObject));
+            Place(cancel.GetComponent<RectTransform>(), 195, 350, 240, 72);
+            var proceed = MakeButton(panel.transform, "繼續使用", 28, () =>
+            {
+                Destroy(overlay.gameObject);
+                ConfirmSelected();
+            });
+            proceed.GetComponent<UI.Image>().color = Accent;
+            Place(proceed.GetComponent<RectTransform>(), 545, 350, 240, 72);
+        }
+
+        void ConfirmSelected()
+        {
             SelectedFighterId = selected.id;
             SelectedPrefab = Prefab(selected);
             if (onConfirm != null) onConfirm.Invoke(selected.id);
@@ -470,7 +515,7 @@ namespace FighterSelect
 
         void OpenLoadout()
         {
-            if (!GameManager.I) return;
+            if (!GameManager.I || (selected != null && selected.isYamato)) return;
             if (selected != null) GameManager.I.SelectAircraftById(selected.id);
             GameManager.I.GoToLoadout();
         }

@@ -13,6 +13,17 @@ public class MissileController : MonoBehaviour
     float hitChance = .7f;
     bool authoritative = true;
 
+    static Material GetTrailMaterial()
+    {
+        if (!trailMaterial)
+        {
+            trailMaterial = Effect.CreateVfxMaterial("contrail_tile");
+            if (!trailMaterial)
+                Debug.LogError("Missile trail material is missing at Resources/VFX/Materials/contrail_tile.");
+        }
+        return trailMaterial;
+    }
+
     public static void Launch(WeaponController from, Vector3 pos, Quaternion rot,
         GameRules.MissileSpec spec, float chance, float damageScale)
     {
@@ -32,17 +43,12 @@ public class MissileController : MonoBehaviour
         trail.minVertexDistance = .5f;
         Texture2D contrail = Resources.Load<Texture2D>("VFX/contrail_tile");
         if (contrail) trail.textureMode = LineTextureMode.Tile;
-        if (!trailMaterial)
+        Material trailMat = GetTrailMaterial();
+        if (trailMat)
         {
-            Shader trailShader = Shader.Find("Sprites/Default");
-            if (trailShader)
-            {
-                trailMaterial = new Material(trailShader);
-                if (contrail) trailMaterial.mainTexture = contrail;
-            }
-            else Debug.LogError("Cannot create missile trail material: Sprites/Default shader is missing.");
+            if (contrail) trailMat.mainTexture = contrail;
+            trail.sharedMaterial = trailMat;
         }
-        if (trailMaterial) trail.sharedMaterial = trailMaterial;
         trail.startColor = Color.white;
         trail.endColor = new Color(1, 1, 1, 0);
         AttachSmoke(trailObject.transform);
@@ -74,12 +80,14 @@ public class MissileController : MonoBehaviour
         trail.startWidth = 1.2f;
         trail.endWidth = .1f;
         trail.minVertexDistance = .5f;
-        if (!trailMaterial)
+        Texture2D contrail = Resources.Load<Texture2D>("VFX/contrail_tile");
+        if (contrail) trail.textureMode = LineTextureMode.Tile;
+        Material trailMat = GetTrailMaterial();
+        if (trailMat)
         {
-            Shader shader = Shader.Find("Sprites/Default");
-            if (shader) trailMaterial = new Material(shader);
+            if (contrail) trailMat.mainTexture = contrail;
+            trail.sharedMaterial = trailMat;
         }
-        if (trailMaterial) trail.sharedMaterial = trailMaterial;
         trail.startColor = Color.white;
         trail.endColor = new Color(1, 1, 1, 0);
         AttachSmoke(trailObject.transform);
@@ -98,20 +106,20 @@ public class MissileController : MonoBehaviour
     {
         if (PlayerPrefs.GetInt("VaporFx", 1) == 0) return;
         Texture2D texture = Resources.Load<Texture2D>("VFX/smoke_puff_4x4");
-        Shader shader = Shader.Find("Legacy Shaders/Particles/Alpha Blended");
-        if (!texture || !shader)
+        if (!texture)
         {
-            Debug.LogError("Missile smoke is unavailable: VFX texture or Built-in particle shader is missing.");
+            Debug.LogError("Missile smoke is unavailable: VFX/smoke_puff_4x4 is missing.");
             return;
         }
         if (!smokeMaterial)
         {
-            smokeMaterial = Resources.Load<Material>("VFX/Materials/smoke_puff_4x4");
+            smokeMaterial = Effect.CreateVfxMaterial("smoke_puff_4x4");
             if (!smokeMaterial)
             {
-                smokeMaterial = new Material(shader);
-                smokeMaterial.mainTexture = texture;
+                Debug.LogError("Missile smoke material is missing at Resources/VFX/Materials/smoke_puff_4x4.");
+                return;
             }
+            smokeMaterial.mainTexture = texture;
         }
         var smokeObject = new GameObject("Missile Smoke");
         smokeObject.transform.SetParent(anchor, false);

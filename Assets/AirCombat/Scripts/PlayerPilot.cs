@@ -6,24 +6,38 @@ public class PlayerPilot : MonoBehaviour
     AircraftController craft; WeaponController weapons;
     F14WingSweep wingSweep;
     ManeuverController maneuvers;
+    YamatoWeaponController yamato;
     void Awake()
     {
         craft = GetComponent<AircraftController>();
         weapons = GetComponent<WeaponController>();
         wingSweep = GetComponent<F14WingSweep>();
         maneuvers = GetComponent<ManeuverController>();
+        yamato = GetComponent<YamatoWeaponController>();
     }
 
     void Update()
     {
         var kb = Keyboard.current; var mouse = Mouse.current;
-        if (kb == null || !GameManager.I || !GameManager.I.CanFight)
+        HealthSystem health = GetComponent<HealthSystem>();
+        if (kb == null || !GameManager.I || !GameManager.I.CanFight ||
+            (health && health.Dead))
         {
             craft.pitch = craft.roll = craft.yaw = craft.throttle = 0;
             if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, false);
             return;
         }
         GameManager game = GameManager.I;
+        Camera camera = Camera.main;
+        CameraController cameraController = camera ? camera.GetComponent<CameraController>() : null;
+        bool firstPersonView = cameraController && cameraController.IsFirstPerson;
+        if (kb.tKey.wasPressedThisFrame) weapons.CycleTarget();
+        int targetSlot = kb.f1Key.wasPressedThisFrame ? 0 :
+            kb.f2Key.wasPressedThisFrame ? 1 :
+            kb.f3Key.wasPressedThisFrame ? 2 :
+            kb.f4Key.wasPressedThisFrame ? 3 :
+            kb.f5Key.wasPressedThisFrame ? 4 : -1;
+        if (targetSlot >= 0) weapons.SelectTargetSlot(targetSlot);
         NetworkAircraft networkAircraft = GetComponent<NetworkAircraft>();
         if (game.NetworkMenuOpen)
         {
@@ -83,6 +97,35 @@ public class PlayerPilot : MonoBehaviour
             }
         }
 
+        if (yamato)
+        {
+            if (mouse != null && mouse.leftButton.isPressed)
+            {
+                if (game.IsNetworkBattle && networkAircraft)
+                    networkAircraft.RequestAction(NetworkActionKind.YamatoPrimary,
+                        aimPoint: yamato.HasAimPoint ? yamato.AimPoint : (Vector3?)null);
+                else
+                    yamato.FirePrimary();
+            }
+            if (kb.gKey.wasPressedThisFrame)
+            {
+                if (game.IsNetworkBattle && networkAircraft)
+                    networkAircraft.RequestAction(NetworkActionKind.YamatoFlakToggle);
+                else
+                    yamato.ToggleFlak();
+            }
+            if (kb.spaceKey.wasPressedThisFrame ||
+                (!firstPersonView && mouse != null && mouse.rightButton.wasPressedThisFrame))
+            {
+                if (game.IsNetworkBattle && networkAircraft)
+                    networkAircraft.RequestAction(NetworkActionKind.YamatoFinal);
+                else
+                    yamato.FireFinalWeapon();
+            }
+            if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, yamato.FlakEnabled);
+            return;
+        }
+
         if (kb.tabKey.wasPressedThisFrame)
         {
             weapons.missileSelected = !weapons.missileSelected;
@@ -117,6 +160,8 @@ public class PlayerPilot : MonoBehaviour
                 networkAircraft.RequestAction(NetworkActionKind.Gun);
             else
                 weapons.FireGun();
+            if (Camera.main && Camera.main.GetComponent<CameraController>())
+                Camera.main.GetComponent<CameraController>().AddShake(.025f, .07f);
         }
         if (kb.spaceKey.wasPressedThisFrame ||
             (mouse != null && (mouse.rightButton.wasPressedThisFrame ||

@@ -54,9 +54,13 @@ public class HealthSystem : MonoBehaviour
         HP = Mathf.Max(0, HP - amount);
         LastDamaged = Time.time;
 
-        bool isPlayer = gameObject == GameManager.I.Player.gameObject;
+        bool isPlayer = (GameManager.I.Player && gameObject == GameManager.I.Player.gameObject) ||
+            (GameManager.I.IsCooperativeBattle && GameManager.I.Enemy &&
+             gameObject == GameManager.I.Enemy.gameObject);
         bool leakStarted = false;
-        if (isPlayer && !Dead && !leakTriggered && HP <= Max * LeakHealthThreshold && Random.value < LeakChance)
+        float leakChanceMultiplier = GameManager.I.DifficultySettings.PlayerOilLeakChanceMultiplier;
+        if (isPlayer && !Dead && !leakTriggered && HP <= Max * LeakHealthThreshold &&
+            Random.value < Mathf.Clamp01(LeakChance * leakChanceMultiplier))
         {
             leakUntil = Time.time + LeakDuration;
             leakTriggered = true;

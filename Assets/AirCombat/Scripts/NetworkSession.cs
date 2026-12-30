@@ -11,7 +11,7 @@ using UnityEngine;
 public sealed class NetworkSession : MonoBehaviour
 {
     public const ushort Port = 7777;
-    public const string ProtocolVersion = "1.1";
+    public const string ProtocolVersion = "1.2";
     const string MessageName = "AirCombatLAN";
 
     public static NetworkSession I { get; private set; }
