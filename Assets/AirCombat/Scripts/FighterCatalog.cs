@@ -12,7 +12,8 @@ public static class FighterCatalog
     {
         public string id, name, faction, country, generation, role, gun, model;
         public int speed, agility, durability, radar, lockKm, lockTargets, payloadKg;
-        public string[] missiles;
+        public string[] missiles, maneuvers;
+        public bool afterburner;
         public float[] nose, up;
     }
 
@@ -55,6 +56,8 @@ public static class FighterCatalog
         d.LockDistanceKm = e.lockKm;
         d.LockTargets = e.lockTargets;
         d.Missiles = e.missiles;
+        d.Maneuvers = e.maneuvers ?? new string[0];
+        d.Afterburner = e.afterburner;
         d.GunName = e.gun;
         d.PayloadLimit = e.payloadKg;
         d.SortOrder = order;

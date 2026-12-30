@@ -75,6 +75,8 @@ public class WeaponController : MonoBehaviour
 
     public void FireGun()
     {
+        if (GameManager.I && GameManager.I.IsNetworkBattle &&
+            (!NetworkSession.I || !NetworkSession.I.IsHost)) return;
         if (!gunEnabled || !GameManager.I.CanFight || Overheated || Ammo <= 0 || Time.time < nextShot) return;
         nextShot = Time.time + fireInterval;
         Ammo--;
@@ -94,10 +96,22 @@ public class WeaponController : MonoBehaviour
         projectile.transform.SetPositionAndRotation(origin, Quaternion.LookRotation(dir));
         projectile.Init(this, target, Gun.Speed, gunDamage, gunRange);
         GameManager.I.RecordGunShot(this);
+        if (GameManager.I.IsNetworkBattle && NetworkSession.I && NetworkSession.I.IsHost)
+            NetworkSession.I.SendToRemote(NetworkMessageType.ShotFired, new NetworkShotState
+            {
+                ownerId = GetComponent<NetworkAircraft>().OwnerId,
+                position = origin,
+                rotation = Quaternion.LookRotation(dir),
+                speed = Gun.Speed,
+                damage = gunDamage,
+                range = gunRange
+            }, Unity.Netcode.NetworkDelivery.UnreliableSequenced);
     }
 
     public void FireMissile()
     {
+        if (GameManager.I && GameManager.I.IsNetworkBattle &&
+            (!NetworkSession.I || !NetworkSession.I.IsHost)) return;
         if (!CanFireMissile) return;
         missiles--;
         LoadoutWeight -= Missile.Weight;
@@ -110,6 +124,30 @@ public class WeaponController : MonoBehaviour
         Quaternion launchRotation = point ? point.rotation : transform.rotation;
         MissileController.Launch(this, launchPosition, launchRotation,
             Missile, CurrentMissileHitChance, DamageScale);
+        if (GameManager.I.IsNetworkBattle && NetworkSession.I && NetworkSession.I.IsHost)
+            NetworkSession.I.SendToRemote(NetworkMessageType.ShotFired, new NetworkShotState
+            {
+                ownerId = GetComponent<NetworkAircraft>().OwnerId,
+                missile = true,
+                position = launchPosition,
+                rotation = launchRotation,
+                speed = Missile.Speed,
+                damage = Missile.Damage * DamageScale,
+                turnRate = Missile.TurnRate,
+                life = 7f,
+                fuseRadius = 7f
+            });
+    }
+
+    public void ApplyNetworkState(NetworkCombatState state)
+    {
+        Ammo = Mathf.Clamp(state.gunAmmo, 0, Mathf.Max(0, state.gunMaxAmmo));
+        MaximumAmmo = Mathf.Max(0, state.gunMaxAmmo);
+        missiles = Mathf.Max(0, state.missiles);
+        Heat = Mathf.Clamp01(state.heat);
+        Overheated = state.overheated;
+        Reload = Mathf.Max(0, state.reload);
+        Lock = Mathf.Clamp01(state.lockProgress);
     }
 
     public float CurrentMissileHitChance =>

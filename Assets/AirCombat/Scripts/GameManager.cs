@@ -4,18 +4,21 @@ using System.Linq;
 
 public class GameManager : MonoBehaviour
 {
-    const float VersusShowcaseDuration = 5f;
-    const float CombatCountdownDuration = 3f;
+    public const float VersusShowcaseDuration = 5f;
+    public const float CombatCountdownDuration = 3f;
     const float EnemyAttackGraceDuration = 3f;
 
-    public enum State { MainMenu, Instructions, Settings, Difficulty, AircraftSelect, Loadout, Versus, Countdown, Playing, Ending, Over }
+    public enum State { MainMenu, Instructions, Settings, Difficulty, AircraftSelect, Loadout, Versus, Countdown, Playing, Ending, Over, NetworkMenu, NetworkRoom }
     public static GameManager I { get; private set; }
     public State Current { get; private set; }
     public float Countdown { get; private set; } = 5f;
     public float VersusRemaining { get; private set; }
     public bool Paused { get; private set; }
     public bool Won { get; private set; }
-    public bool CanFight => Current == State.Playing && !Paused;
+    public bool CanFight => Current == State.Playing && !Paused &&
+        (!IsNetworkBattle || disconnectTimeRemaining <= 0);
+    public bool BattlePaused => !IsNetworkBattle && Paused &&
+        (Current == State.Playing || (Current == State.Settings && settingsReturnState == State.Playing));
     public bool EnemyCanAttack => CanFight && Time.time >= enemyAttackAllowedAt;
     public GameRules.Difficulty Difficulty { get; private set; } = GameRules.Difficulty.Normal;
     public GameRules.DifficultySpec DifficultySettings => GameRules.Difficulties[(int)Difficulty];
@@ -43,6 +46,20 @@ public class GameManager : MonoBehaviour
     public int CountermeasureEvades { get; private set; }
     public const float ArenaRadius = 1500f;
     public int SelectionRevision { get; private set; }
+    public bool IsNetworkBattle { get; private set; }
+    public bool NetworkMenuOpen { get; private set; }
+    public bool NetworkSurrenderConfirm { get; private set; }
+    public bool NetworkRoomSelection { get; private set; }
+    public float DisconnectTimeRemaining => Mathf.Max(0, disconnectTimeRemaining);
+    public string NetworkDisconnectReason { get; private set; }
+    public int HostGunShots { get; private set; }
+    public int HostGunHits { get; private set; }
+    public int HostMissileShots { get; private set; }
+    public int HostMissileHits { get; private set; }
+    public int GuestGunShots { get; private set; }
+    public int GuestGunHits { get; private set; }
+    public int GuestMissileShots { get; private set; }
+    public int GuestMissileHits { get; private set; }
 
     public WeaponController Player { get; private set; }
     public WeaponController Enemy { get; private set; }
@@ -50,6 +67,9 @@ public class GameManager : MonoBehaviour
     float enemyAttackAllowedAt;
     int lastCountdownSecond = 6;
     bool battleEnding;
+    float disconnectTimeRemaining;
+    float nextNetworkSnapshotTime;
+    float networkBattleStartTime;
     State settingsReturnState = State.MainMenu;
     bool settingsReturnPaused;
     bool hasSettingsReturn;
@@ -108,10 +128,12 @@ public class GameManager : MonoBehaviour
         CameraController cameraController = cam.GetComponent<CameraController>();
         if (!cameraController) cameraController = cam.gameObject.AddComponent<CameraController>();
         cameraController.enabled = false;
+        Current = State.MainMenu;
+        gameObject.AddComponent<NetworkSession>();
+        gameObject.AddComponent<RoomController>();
         gameObject.AddComponent<HUDController>();
         gameObject.AddComponent<AudioManager>();
         gameObject.AddComponent<FighterPreviewController>();
-        Current = State.MainMenu;
 
         var rng = new System.Random(1);
         for (int i = 0; i < 80; i++)
@@ -119,6 +141,172 @@ public class GameManager : MonoBehaviour
             var p = new Vector3(rng.Next(-1800, 1800), rng.Next(60, 900), rng.Next(-1800, 1800));
             Shape(PrimitiveType.Sphere, null, p, new Vector3(rng.Next(30, 90), 12, rng.Next(30, 70)), Color.white);
         }
+    }
+
+    public void OpenNetworkMenu()
+    {
+        NetworkRoomSelection = false;
+        NetworkMenuOpen = false;
+        if (RoomController.I) RoomController.I.ClearError();
+        Current = State.NetworkMenu;
+    }
+
+    public void OpenNetworkRoom()
+    {
+        NetworkRoomSelection = false;
+        Current = State.NetworkRoom;
+    }
+
+    public void BeginNetworkRoomSelection()
+    {
+        NetworkRoomSelection = true;
+        Current = State.AircraftSelect;
+    }
+
+    public void ReturnToNetworkRoom()
+    {
+        NetworkRoomSelection = false;
+        Current = State.NetworkRoom;
+    }
+
+    public void CloseNetworkMenu()
+    {
+        NetworkMenuOpen = false;
+        NetworkSurrenderConfirm = false;
+    }
+
+    public void PressNetworkSurrender()
+    {
+        if (!NetworkSurrenderConfirm)
+        {
+            NetworkSurrenderConfirm = true;
+            return;
+        }
+        NetworkSurrenderConfirm = false;
+        if (RoomController.I) RoomController.I.SendSurrender();
+    }
+
+    public void StartNetworkBattle(NetworkRoomSnapshot room, bool localIsHost)
+    {
+        if (room == null || room.host == null || room.guest == null)
+        {
+            Debug.LogError("Cannot start LAN battle: room player data is incomplete.");
+            return;
+        }
+        NetworkPlayerInfo local = localIsHost ? room.host : room.guest;
+        NetworkPlayerInfo remote = localIsHost ? room.guest : room.host;
+        FighterData localFighter = FindFighter(local.fighterId);
+        FighterData remoteFighter = FindFighter(remote.fighterId);
+        if (!IsValidNetworkFighter(local, localFighter) ||
+            !IsValidNetworkFighter(remote, remoteFighter))
+        {
+            Debug.LogError("Cannot start LAN battle: a player's fighter or loadout is invalid.");
+            return;
+        }
+
+        Time.timeScale = 1f;
+        Paused = false;
+        NetworkMenuOpen = false;
+        NetworkSurrenderConfirm = false;
+        disconnectTimeRemaining = 0;
+        NetworkDisconnectReason = null;
+        IsNetworkBattle = true;
+        ClearBattle();
+        SelectAircraftById(local.fighterId);
+        GunIndex = local.gunIndex;
+        MissileIndex = local.missileIndex;
+        MissileCount = local.missileCount;
+        BattleFighterId = localFighter.Id;
+        EnemyFighter = remoteFighter;
+
+        Player = Build("Player", new Vector3(0, 500, -500), 0, localFighter);
+        Enemy = Build("Enemy", new Vector3(60, 520, 300), 180, remoteFighter);
+        Player.target = Enemy.GetComponent<HealthSystem>();
+        Enemy.target = Player.GetComponent<HealthSystem>();
+        ConfigureNetworkWeapon(Player, local, localFighter);
+        ConfigureNetworkWeapon(Enemy, remote, remoteFighter);
+        Player.LockAngleMultiplier = 1f;
+
+        var localManeuvers = Player.gameObject.AddComponent<ManeuverController>();
+        localManeuvers.Configure(localFighter);
+        Player.gameObject.AddComponent<PlayerPilot>();
+        var remoteManeuvers = Enemy.gameObject.AddComponent<ManeuverController>();
+        remoteManeuvers.Configure(remoteFighter);
+
+        var localNetwork = Player.gameObject.AddComponent<NetworkAircraft>();
+        localNetwork.Configure(local.ownerId, true);
+        var remoteNetwork = Enemy.gameObject.AddComponent<NetworkAircraft>();
+        remoteNetwork.Configure(remote.ownerId, false);
+
+        Camera camera = Camera.main;
+        CameraController cameraController = camera.GetComponent<CameraController>();
+        camera.farClipPlane = Mathf.Max(6000f, camera.farClipPlane);
+        camera.fieldOfView = 60;
+        camera.cullingMask = ~0;
+        cameraController.target = Player.transform;
+        cameraController.enabled = true;
+        camera.transform.SetPositionAndRotation(Player.transform.position + new Vector3(0, 6, -24),
+            Player.transform.rotation);
+        AudioManager.I.StartBattle(Player.transform, Enemy.transform);
+
+        ResetNetworkStatistics();
+        networkBattleStartTime = room.battleStartTime > 0
+            ? room.battleStartTime
+            : NetworkSession.I.NetworkTime + VersusShowcaseDuration + CombatCountdownDuration;
+        battleStartedAt = Time.time;
+        enemyAttackAllowedAt = 0;
+        VersusRemaining = Mathf.Max(0, networkBattleStartTime -
+            NetworkSession.I.NetworkTime - CombatCountdownDuration);
+        Countdown = Mathf.Max(0, networkBattleStartTime - NetworkSession.I.NetworkTime);
+        lastCountdownSecond = Mathf.CeilToInt(CombatCountdownDuration) + 1;
+        battleEnding = false;
+        nextFlybyTime = Time.time;
+        nextCollisionDamage = Time.time;
+        nextNetworkSnapshotTime = 0;
+        SetAircraftMotion(false);
+        Current = State.Versus;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    void ConfigureNetworkWeapon(WeaponController controller, NetworkPlayerInfo player, FighterData fighter)
+    {
+        int gunIndex = Mathf.Max(0, player.gunIndex);
+        int missileIndex = player.missileIndex;
+        GameRules.GunSpec gun = GameRules.Guns[gunIndex];
+        GameRules.MissileSpec missile = GameRules.Missiles[missileIndex];
+        controller.Configure(gun, missile, player.missileCount,
+            Mathf.Min(fighter.PayloadLimit, GameRules.GameplayPayloadLimit),
+            missile.HitChance, 1f, player.gunIndex >= 0);
+        controller.lockAngle = AircraftSpecs.LockAngle(fighter);
+        controller.lockRange = fighter.HasCatalogData
+            ? Mathf.Clamp(fighter.LockDistanceKm * 8f, 400f, 1440f)
+            : 1100f;
+    }
+
+    FighterData FindFighter(string id)
+    {
+        return System.Array.Find(Fighters, fighter => fighter && fighter.Id == id);
+    }
+
+    bool IsValidNetworkFighter(NetworkPlayerInfo player, FighterData fighter)
+    {
+        return player != null && fighter && fighter.ModelPrefab &&
+            player.missileIndex >= 0 && player.missileIndex < GameRules.Missiles.Length &&
+            player.missileCount >= 0 &&
+            player.missileCount <= GameRules.Missiles[player.missileIndex].Maximum &&
+            (player.gunIndex == -1 ||
+             (player.gunIndex >= 0 && player.gunIndex < GameRules.Guns.Length));
+    }
+
+    void ResetNetworkStatistics()
+    {
+        ShotsFired = Hits = 0;
+        GunShotsFired = GunHits = 0;
+        MissileShotsFired = MissileHits = 0;
+        CountermeasureEvades = 0;
+        HostGunShots = HostGunHits = HostMissileShots = HostMissileHits = 0;
+        GuestGunShots = GuestGunHits = GuestMissileShots = GuestMissileHits = 0;
     }
 
     public void SelectDifficulty(int index)
@@ -266,6 +454,10 @@ public class GameManager : MonoBehaviour
 
     public void StartNewGame()
     {
+        IsNetworkBattle = false;
+        NetworkMenuOpen = false;
+        NetworkSurrenderConfirm = false;
+        disconnectTimeRemaining = 0;
         if (Fighters.Length == 0 || !SelectedFighter)
         {
             Debug.LogError("Cannot start a battle because no fighter is selected.");
@@ -333,7 +525,9 @@ public class GameManager : MonoBehaviour
         Enemy.missileSelected = enemyGunIndex < 0;
         Enemy.LockTimeMultiplier = difficulty.LockTime;
         Player.LockAngleMultiplier = difficulty.PlayerLockTolerance;
-        Enemy.gameObject.AddComponent<EnemyAI>().Configure(difficulty);
+        Enemy.gameObject.AddComponent<ManeuverController>().Configure(enemyAircraft);
+        Enemy.gameObject.AddComponent<EnemyAI>().Configure(difficulty, enemyAircraft);
+        Player.gameObject.AddComponent<ManeuverController>().Configure(aircraft);
         Player.gameObject.AddComponent<PlayerPilot>();
 
         Camera camera = Camera.main;
@@ -367,6 +561,12 @@ public class GameManager : MonoBehaviour
 
     void ClearBattle()
     {
+        Effect.ClearTransientEffects();
+        if (Player)
+        {
+            ManeuverController maneuvers = Player.GetComponent<ManeuverController>();
+            if (maneuvers) maneuvers.AbortBattle();
+        }
         foreach (MissileController missile in MissileController.Active.ToArray())
             if (missile) Destroy(missile.gameObject);
         foreach (ProjectileController projectile in FindObjectsOfType<ProjectileController>())
@@ -391,17 +591,26 @@ public class GameManager : MonoBehaviour
         if (Player)
         {
             AircraftController flight = Player.GetComponent<AircraftController>();
-            if (flight) flight.enabled = enabled;
+            NetworkAircraft networkAircraft = Player.GetComponent<NetworkAircraft>();
+            if (flight) flight.enabled = enabled && (!IsNetworkBattle || !networkAircraft ||
+                networkAircraft.IsLocallyOwned);
         }
         if (Enemy)
         {
             AircraftController flight = Enemy.GetComponent<AircraftController>();
-            if (flight) flight.enabled = enabled;
+            NetworkAircraft networkAircraft = Enemy.GetComponent<NetworkAircraft>();
+            if (flight) flight.enabled = enabled && (!IsNetworkBattle || !networkAircraft ||
+                networkAircraft.IsLocallyOwned);
         }
     }
 
     public void RecordGunShot(WeaponController owner)
     {
+        if (IsNetworkBattle)
+        {
+            if (IsHostOwner(owner)) HostGunShots++;
+            else GuestGunShots++;
+        }
         if (owner == Player)
         {
             ShotsFired++;
@@ -411,6 +620,11 @@ public class GameManager : MonoBehaviour
 
     public void RecordMissileShot(WeaponController owner)
     {
+        if (IsNetworkBattle)
+        {
+            if (IsHostOwner(owner)) HostMissileShots++;
+            else GuestMissileShots++;
+        }
         if (owner == Player)
         {
             ShotsFired++;
@@ -420,6 +634,11 @@ public class GameManager : MonoBehaviour
 
     public void RecordMissileHit(WeaponController owner)
     {
+        if (IsNetworkBattle)
+        {
+            if (IsHostOwner(owner)) HostMissileHits++;
+            else GuestMissileHits++;
+        }
         if (owner == Player)
         {
             Hits++;
@@ -430,6 +649,11 @@ public class GameManager : MonoBehaviour
 
     public void RecordGunHit(WeaponController owner)
     {
+        if (IsNetworkBattle)
+        {
+            if (IsHostOwner(owner)) HostGunHits++;
+            else GuestGunHits++;
+        }
         if (owner == Player)
         {
             Hits++;
@@ -441,6 +665,12 @@ public class GameManager : MonoBehaviour
     public void RecordCountermeasureEvade()
     {
         CountermeasureEvades++;
+    }
+
+    bool IsHostOwner(WeaponController owner)
+    {
+        NetworkAircraft networkAircraft = owner ? owner.GetComponent<NetworkAircraft>() : null;
+        return networkAircraft && networkAircraft.OwnerId == 0;
     }
 
     public static GameObject Shape(PrimitiveType type, Transform parent, Vector3 pos, Vector3 scale, Color color)
@@ -481,16 +711,36 @@ public class GameManager : MonoBehaviour
         var kb = Keyboard.current;
         if (kb != null)
         {
-            if (Current == State.Playing && kb.escapeKey.wasPressedThisFrame) SetPaused(!Paused);
+            if (Current == State.Playing && kb.escapeKey.wasPressedThisFrame)
+            {
+                if (IsNetworkBattle)
+                {
+                    NetworkMenuOpen = !NetworkMenuOpen;
+                    NetworkSurrenderConfirm = false;
+                }
+                else SetPaused(!Paused);
+            }
             else if (Current == State.Over && kb.rKey.wasPressedThisFrame) Restart();
+        }
+
+        if (disconnectTimeRemaining > 0)
+        {
+            disconnectTimeRemaining = Mathf.Max(0, disconnectTimeRemaining - Time.unscaledDeltaTime);
+            if (disconnectTimeRemaining <= 0) ReturnToMenu();
         }
 
         if (Current == State.Versus)
         {
-            VersusRemaining = Mathf.Max(0, VersusRemaining - Time.deltaTime);
+            if (IsNetworkBattle && NetworkSession.I)
+                VersusRemaining = Mathf.Max(0, networkBattleStartTime -
+                    NetworkSession.I.NetworkTime - CombatCountdownDuration);
+            else
+                VersusRemaining = Mathf.Max(0, VersusRemaining - Time.deltaTime);
             if (VersusRemaining <= 0)
             {
-                Countdown = CombatCountdownDuration;
+                Countdown = IsNetworkBattle && NetworkSession.I
+                    ? Mathf.Max(0, networkBattleStartTime - NetworkSession.I.NetworkTime)
+                    : CombatCountdownDuration;
                 lastCountdownSecond = Mathf.CeilToInt(CombatCountdownDuration) + 1;
                 SetAircraftMotion(true);
                 Current = State.Countdown;
@@ -499,7 +749,10 @@ public class GameManager : MonoBehaviour
 
         else if (Current == State.Countdown)
         {
-            Countdown = Mathf.Max(0, Countdown - Time.deltaTime);
+            if (IsNetworkBattle && NetworkSession.I)
+                Countdown = Mathf.Max(0, networkBattleStartTime - NetworkSession.I.NetworkTime);
+            else
+                Countdown = Mathf.Max(0, Countdown - Time.deltaTime);
             int second = Mathf.CeilToInt(Countdown);
             if (second != lastCountdownSecond)
             {
@@ -538,21 +791,70 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        bool locked = Current == State.Playing && !Paused;
+        if (IsNetworkBattle && (Current == State.Countdown || Current == State.Playing) &&
+            NetworkSession.I && NetworkSession.I.IsHost &&
+            Time.unscaledTime >= nextNetworkSnapshotTime)
+        {
+            nextNetworkSnapshotTime = Time.unscaledTime + .1f;
+            if (RoomController.I) RoomController.I.PublishCombatState();
+        }
+
+        bool locked = CanFight && !NetworkMenuOpen;
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !locked;
+        Effect.EnforceParticleLimit();
     }
 
-    public void SetPaused(bool p) { Paused = p; Time.timeScale = p ? 0 : 1; }
-    public void Restart() { StartNewGame(); }
+    public void SetPaused(bool p)
+    {
+        if (IsNetworkBattle)
+        {
+            Paused = false;
+            Time.timeScale = 1;
+            NetworkMenuOpen = p;
+            return;
+        }
+        Paused = p;
+        Time.timeScale = p ? 0 : 1;
+    }
+
+    public void Restart()
+    {
+        if (IsNetworkBattle)
+        {
+            if (RoomController.I) RoomController.I.VoteReplay();
+        }
+        else StartNewGame();
+    }
 
     public void ReturnToMenu()
     {
         Time.timeScale = 1;
         Paused = false;
+        NetworkMenuOpen = false;
+        NetworkSurrenderConfirm = false;
+        disconnectTimeRemaining = 0;
+        IsNetworkBattle = false;
         ClearBattle();
+        if (NetworkSession.I) NetworkSession.I.Stop();
         hasSettingsReturn = false;
         Current = State.MainMenu;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    public void ReturnToNetworkRoomAfterMatch()
+    {
+        if (!IsNetworkBattle || !NetworkSession.I || !NetworkSession.I.IsRunning) return;
+        Time.timeScale = 1f;
+        Paused = false;
+        NetworkMenuOpen = false;
+        NetworkSurrenderConfirm = false;
+        disconnectTimeRemaining = 0;
+        IsNetworkBattle = false;
+        battleEnding = false;
+        ClearBattle();
+        Current = State.NetworkRoom;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
@@ -560,7 +862,24 @@ public class GameManager : MonoBehaviour
     public void Destroyed(HealthSystem h)
     {
         if (battleEnding || Current == State.Over || !Player || !Enemy) return;
+        if (IsNetworkBattle)
+        {
+            if (!NetworkSession.I || !NetworkSession.I.IsHost || disconnectTimeRemaining > 0) return;
+            long destroyedOwner = GetNetworkAircraft(h.gameObject)
+                ? GetNetworkAircraft(h.gameObject).OwnerId : -1;
+            long winnerOwner = destroyedOwner == 0
+                ? (RoomController.I && RoomController.I.GuestPlayer != null
+                    ? RoomController.I.GuestPlayer.ownerId : 1)
+                : 0;
+            FinishNetworkBattle(winnerOwner, h);
+            return;
+        }
         battleEnding = true;
+        if (Player)
+        {
+            ManeuverController maneuvers = Player.GetComponent<ManeuverController>();
+            if (maneuvers) maneuvers.AbortBattle();
+        }
         Won = h.gameObject != Player.gameObject;
         BattleDuration = Mathf.Max(0, Time.time - battleStartedAt);
         Current = State.Ending;
@@ -569,6 +888,205 @@ public class GameManager : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         StartCoroutine(FinishBattleAfterDestruction(h));
+    }
+
+    public NetworkAircraft GetNetworkAircraft(GameObject aircraftObject)
+    {
+        return aircraftObject ? aircraftObject.GetComponent<NetworkAircraft>() : null;
+    }
+
+    public NetworkAircraft GetNetworkAircraft(long ownerId)
+    {
+        NetworkAircraft player = Player ? Player.GetComponent<NetworkAircraft>() : null;
+        if (player && player.OwnerId == ownerId) return player;
+        NetworkAircraft enemy = Enemy ? Enemy.GetComponent<NetworkAircraft>() : null;
+        return enemy && enemy.OwnerId == ownerId ? enemy : null;
+    }
+
+    public bool ProcessNetworkAction(ulong senderId, NetworkActionState action)
+    {
+        if (!IsNetworkBattle || !NetworkSession.I || !NetworkSession.I.IsHost ||
+            action == null || action.ownerId != (long)senderId || disconnectTimeRemaining > 0)
+            return false;
+        NetworkAircraft actor = GetNetworkAircraft(action.ownerId);
+        if (!actor || !actor.GetComponent<WeaponController>()) return false;
+
+        bool accepted = false;
+        WeaponController weapons = actor.GetComponent<WeaponController>();
+        if ((NetworkActionKind)action.action == NetworkActionKind.Maneuver)
+        {
+            AircraftController flight = actor.GetComponent<AircraftController>();
+            F14WingSweep sweep = actor.GetComponent<F14WingSweep>();
+            ManeuverController maneuvers = actor.GetComponent<ManeuverController>();
+            action.startTime = NetworkSession.I.NetworkTime;
+            action.startPosition = actor.transform.position;
+            action.startRotation = actor.transform.rotation;
+            action.flightDirection = flight ? flight.FlightDirection : actor.transform.forward;
+            action.speed = flight ? flight.Speed : 0;
+            action.afterburner = maneuvers && maneuvers.AfterburnerActive;
+            action.wingsSwept = sweep && sweep.IsSwept;
+        }
+        switch ((NetworkActionKind)action.action)
+        {
+            case NetworkActionKind.Gun:
+                int ammoBefore = weapons.Ammo;
+                weapons.FireGun();
+                accepted = weapons.Ammo < ammoBefore;
+                break;
+            case NetworkActionKind.Missile:
+                int missilesBefore = weapons.missiles;
+                weapons.FireMissile();
+                accepted = weapons.missiles < missilesBefore;
+                break;
+            case NetworkActionKind.Countermeasure:
+                CountermeasureController countermeasures = actor.GetComponent<CountermeasureController>();
+                int remainingBefore = countermeasures ? countermeasures.Remaining : 0;
+                accepted = countermeasures && countermeasures.TryDeploy() &&
+                    countermeasures.Remaining < remainingBefore;
+                break;
+            case NetworkActionKind.Maneuver:
+                ManeuverController maneuvers = actor.GetComponent<ManeuverController>();
+                accepted = maneuvers && maneuvers.TryActivate(action.key, action.rollDirection);
+                break;
+            case NetworkActionKind.WeaponMode:
+                weapons.missileSelected = action.key != 0;
+                accepted = true;
+                break;
+            case NetworkActionKind.Surrender:
+                if (senderId != NetworkSession.I.LocalClientId)
+                {
+                    long winner = senderId == 0 ? (long)NetworkSession.I.RemoteClientId : 0;
+                    FinishNetworkBattle(winner, null);
+                }
+                return true;
+        }
+
+        if (accepted)
+            NetworkSession.I.SendToRemote(NetworkMessageType.PlayerAction, action);
+        return accepted;
+    }
+
+    public void ResolveNetworkSurrender(ulong surrenderingOwner)
+    {
+        if (!IsNetworkBattle || !NetworkSession.I || !NetworkSession.I.IsHost) return;
+        long winnerOwner = surrenderingOwner == 0
+            ? (long)NetworkSession.I.RemoteClientId
+            : 0;
+        FinishNetworkBattle(winnerOwner, null);
+    }
+
+    public void OnNetworkPeerDisconnected(string reason)
+    {
+        if (!IsNetworkBattle) return;
+        NetworkDisconnectReason = string.IsNullOrWhiteSpace(reason)
+            ? "對手已離線。" : reason;
+        disconnectTimeRemaining = 10f;
+        NetworkMenuOpen = true;
+        NetworkSurrenderConfirm = false;
+    }
+
+    public void SendNetworkCombatSnapshot(NetworkSession session)
+    {
+        if (!IsNetworkBattle || !session || !session.IsHost || !Player || !Enemy) return;
+        SendNetworkCombatState(Player);
+        SendNetworkCombatState(Enemy);
+
+        void SendNetworkCombatState(WeaponController aircraft)
+        {
+            NetworkAircraft network = aircraft.GetComponent<NetworkAircraft>();
+            HealthSystem health = aircraft.GetComponent<HealthSystem>();
+            CountermeasureController countermeasures = aircraft.GetComponent<CountermeasureController>();
+            if (!network || !health) return;
+            session.SendToRemote(NetworkMessageType.CombatSnapshot, new NetworkCombatState
+            {
+                ownerId = network.OwnerId,
+                hp = health.HP,
+                maxHp = health.Max,
+                leakActive = health.LeakActive,
+                gunAmmo = aircraft.Ammo,
+                gunMaxAmmo = aircraft.MaximumAmmo,
+                missiles = aircraft.missiles,
+                heat = aircraft.Heat,
+                overheated = aircraft.Overheated,
+                reload = aircraft.Reload,
+                lockProgress = aircraft.Lock,
+                countermeasures = countermeasures ? countermeasures.Remaining : 0,
+                countermeasureBoost = countermeasures ? countermeasures.BoostTimeRemaining : 0
+            }, Unity.Netcode.NetworkDelivery.UnreliableSequenced);
+        }
+    }
+
+    void FinishNetworkBattle(long winnerOwnerId, HealthSystem destroyed)
+    {
+        if (battleEnding || !IsNetworkBattle || !NetworkSession.I || !NetworkSession.I.IsHost) return;
+        battleEnding = true;
+        NetworkMenuOpen = false;
+        NetworkSurrenderConfirm = false;
+        Won = winnerOwnerId == (long)NetworkSession.I.LocalClientId;
+        BattleDuration = Mathf.Max(0, Time.time - battleStartedAt);
+        FreezeAircraft(Player);
+        FreezeAircraft(Enemy);
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        if (RoomController.I)
+        {
+            RoomController.I.PublishMatchResult(new NetworkMatchResult
+            {
+                winnerOwnerId = winnerOwnerId,
+                duration = BattleDuration,
+                hostGunShots = HostGunShots,
+                hostGunHits = HostGunHits,
+                hostMissileShots = HostMissileShots,
+                hostMissileHits = HostMissileHits,
+                guestGunShots = GuestGunShots,
+                guestGunHits = GuestGunHits,
+                guestMissileShots = GuestMissileShots,
+                guestMissileHits = GuestMissileHits,
+                countermeasureEvades = CountermeasureEvades
+            });
+        }
+
+        if (destroyed)
+        {
+            Current = State.Ending;
+            StartCoroutine(FinishBattleAfterDestruction(destroyed));
+        }
+        else
+        {
+            Current = State.Over;
+            if (AudioManager.I) AudioManager.I.PlayResult(Won);
+        }
+    }
+
+    public void ReceiveNetworkMatchResult(NetworkMatchResult result)
+    {
+        if (result == null || !IsNetworkBattle || !NetworkSession.I) return;
+        battleEnding = true;
+        NetworkMenuOpen = false;
+        NetworkSurrenderConfirm = false;
+        Won = result.winnerOwnerId == (long)NetworkSession.I.LocalClientId;
+        BattleDuration = Mathf.Max(0, result.duration);
+        bool localIsHost = NetworkSession.I.IsHost;
+        HostGunShots = result.hostGunShots;
+        HostGunHits = result.hostGunHits;
+        HostMissileShots = result.hostMissileShots;
+        HostMissileHits = result.hostMissileHits;
+        GuestGunShots = result.guestGunShots;
+        GuestGunHits = result.guestGunHits;
+        GuestMissileShots = result.guestMissileShots;
+        GuestMissileHits = result.guestMissileHits;
+        GunShotsFired = localIsHost ? result.hostGunShots : result.guestGunShots;
+        GunHits = localIsHost ? result.hostGunHits : result.guestGunHits;
+        MissileShotsFired = localIsHost ? result.hostMissileShots : result.guestMissileShots;
+        MissileHits = localIsHost ? result.hostMissileHits : result.guestMissileHits;
+        CountermeasureEvades = result.countermeasureEvades;
+        ShotsFired = GunShotsFired + MissileShotsFired;
+        Hits = GunHits + MissileHits;
+        FreezeAircraft(Player);
+        FreezeAircraft(Enemy);
+        Current = State.Over;
+        if (AudioManager.I) AudioManager.I.PlayResult(Won);
     }
 
     void FreezeAircraft(WeaponController aircraft)
@@ -587,10 +1105,13 @@ public class GameManager : MonoBehaviour
         if (AudioManager.I) AudioManager.I.PlayAt("explosion_large", position);
         Effect.PlayVfx("flash", position, 1, .12f, 1, 10f, Color.white);
         yield return new WaitForSeconds(.12f);
+        if (Current != State.Ending) yield break;
         Effect.PlayVfx("explosion_4x4", position, 4, 1.2f, 18, 18f, new Color(1f, .55f, .2f));
         yield return new WaitForSeconds(.45f);
+        if (Current != State.Ending) yield break;
         Effect.PlayVfx("smoke_puff_4x4", position, 4, 1.8f, 14, 14f, new Color(.32f, .34f, .36f));
         yield return new WaitForSeconds(1.83f);
+        if (Current != State.Ending) yield break;
         foreach (Renderer renderer in destroyed.GetComponentsInChildren<Renderer>(true))
             renderer.enabled = false;
         Current = State.Over;

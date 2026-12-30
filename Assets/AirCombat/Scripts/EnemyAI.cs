@@ -3,16 +3,30 @@ using UnityEngine;
 public class EnemyAI : MonoBehaviour
 {
     AircraftController craft; WeaponController weapons;
-    float breakUntil, nextMissile, nextEvadeCheck, evadeChance = .5f, missileInterval = 9;
+    ManeuverController maneuvers;
+    HealthSystem health;
+    FighterData fighter;
+    float breakUntil, nextMissile, nextEvadeCheck, nextManeuverCheck, evadeChance = .5f, missileInterval = 9;
     float reactionUntil, aiReaction = .9f, attackAggression = .75f;
     Vector3 breakDir;
     bool combatInitialized;
+    static readonly string[] MissileEvasionOrder =
+        { "jturn", "highg_roll", "pendulum", "cobra", "kulbit" };
+    static readonly string[] GunEvasionOrder =
+        { "highg_roll", "jturn", "cobra", "pendulum", "kulbit" };
     public bool IsEvading => Time.time < breakUntil;
 
-    void Awake() { craft = GetComponent<AircraftController>(); weapons = GetComponent<WeaponController>(); }
-
-    public void Configure(GameRules.DifficultySpec difficulty)
+    void Awake()
     {
+        craft = GetComponent<AircraftController>();
+        weapons = GetComponent<WeaponController>();
+        maneuvers = GetComponent<ManeuverController>();
+        health = GetComponent<HealthSystem>();
+    }
+
+    public void Configure(GameRules.DifficultySpec difficulty, FighterData aircraftData)
+    {
+        fighter = aircraftData;
         evadeChance = difficulty.EvadeChance;
         missileInterval = difficulty.MissileInterval;
         aiReaction = difficulty.AIReaction;
@@ -37,9 +51,28 @@ public class EnemyAI : MonoBehaviour
             nextMissile = Time.time + missileInterval;
         }
 
+        if (maneuvers && maneuvers.InputLocked)
+        {
+            if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, false);
+            return;
+        }
+
         var player = weapons.target.transform;
         Vector3 to = player.position - transform.position;
         float dist = to.magnitude;
+
+        bool missileThreat = HasIncomingMissile();
+        bool gunThreat = HasIncomingGunfire();
+        bool threatened = missileThreat || gunThreat;
+        if (threatened && Time.time >= nextManeuverCheck)
+        {
+            nextManeuverCheck = Time.time + 1f;
+            if (Random.value < evadeChance && TryStartEvasiveManeuver(missileThreat))
+            {
+                if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, false);
+                return;
+            }
+        }
 
         if (Time.time < reactionUntil)
         {
@@ -48,11 +81,6 @@ public class EnemyAI : MonoBehaviour
             if (AudioManager.I) AudioManager.I.SetGunFiring(weapons, false);
             return;
         }
-
-        bool threatened = false;
-        foreach (var m in MissileController.Active)
-            if (m.Target && m.Target.gameObject == gameObject && Vector3.Distance(m.transform.position, transform.position) < 250)
-                threatened = true;
 
         if (Time.time > breakUntil && Time.time >= nextEvadeCheck && (dist < 120 || threatened))
         {
@@ -84,5 +112,67 @@ public class EnemyAI : MonoBehaviour
             weapons.FireMissile();
             nextMissile = Time.time + missileInterval;
         }
+    }
+
+    bool HasIncomingMissile()
+    {
+        foreach (MissileController missile in MissileController.Active)
+        {
+            if (!missile || missile.Target != health) continue;
+            if ((missile.transform.position - transform.position).sqrMagnitude < 250f * 250f)
+                return true;
+        }
+        return false;
+    }
+
+    bool HasIncomingGunfire()
+    {
+        const float threatWindow = .75f;
+        const float missDistance = 12f;
+        foreach (ProjectileController projectile in ProjectileController.Active)
+        {
+            if (!projectile || projectile.Target != health || projectile.Speed <= 0) continue;
+            Vector3 relativePosition = transform.position - projectile.transform.position;
+            Vector3 relativeVelocity = craft.Velocity -
+                projectile.transform.forward * projectile.Speed;
+            float relativeSpeedSquared = relativeVelocity.sqrMagnitude;
+            if (relativeSpeedSquared < .01f) continue;
+
+            float timeToClosest = -Vector3.Dot(relativePosition, relativeVelocity) /
+                relativeSpeedSquared;
+            if (timeToClosest <= 0 || timeToClosest > threatWindow) continue;
+            Vector3 closestApproach = relativePosition + relativeVelocity * timeToClosest;
+            if (closestApproach.sqrMagnitude <= missDistance * missDistance) return true;
+        }
+        return false;
+    }
+
+    bool TryStartEvasiveManeuver(bool missileThreat)
+    {
+        if (!maneuvers || !fighter) return false;
+        int rollDirection = Random.value < .5f ? -1 : 1;
+        if (fighter.Afterburner)
+        {
+            if (maneuvers.AfterburnerActive || maneuvers.AfterburnerCooldownRemaining > 0)
+                return false;
+            return maneuvers.TryActivate(1, rollDirection);
+        }
+
+        string[] order = missileThreat ? MissileEvasionOrder : GunEvasionOrder;
+        foreach (string id in order)
+        {
+            if (!SupportsManeuver(id) || maneuvers.CooldownRemaining(id) > 0) continue;
+            ManeuverCatalog.ManeuverInfo info = ManeuverCatalog.Find(id);
+            if (info != null && maneuvers.TryActivate(info.Key, rollDirection)) return true;
+        }
+        return false;
+    }
+
+    bool SupportsManeuver(string id)
+    {
+        if (fighter.Maneuvers == null) return false;
+        foreach (string supported in fighter.Maneuvers)
+            if (supported == id) return true;
+        return false;
     }
 }

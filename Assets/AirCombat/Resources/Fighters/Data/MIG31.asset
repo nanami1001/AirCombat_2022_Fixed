@@ -30,6 +30,8 @@ MonoBehaviour:
   - R-73
   - R-33
   - R-37M
+  Maneuvers: []
+  Afterburner: 1
   GunName: GSh-6-23M 23mm
   ModelForward: {x: 0, y: 0, z: 1}
   ModelUp: {x: 0, y: 1, z: 0}

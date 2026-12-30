@@ -1,0 +1,45 @@
+{
+  "boundaryMargin": 100.0,
+  "maneuvers": [
+    {
+      "id": "cobra",
+      "minSpeedRatio": 0.60, "maxSpeedRatio": 1.0, "minAltitude": 300.0, "maxAltitude": 1000.0, "cooldown": 10.0,
+      "phaseDurations": [0.6, 0.4, 1.2, 1.0], "bodyPitch": [90.0, 90.0, 210.0, 360.0], "bodyRoll": [0.0, 0.0, 0.0, 0.0],
+      "heading": [0.0, 0.0, 0.0, 0.0], "flightPitch": [0.0, 0.0, -45.0, 0.0],
+      "speedRatio": [0.45, 0.45, 1.25, 1.0], "speedUsesMinimum": [false, false, false, false], "lateralOffset": 0.0
+    },
+    {
+      "id": "pendulum",
+      "minSpeedRatio": 0.55, "maxSpeedRatio": 1.0, "minAltitude": 300.0, "maxAltitude": 900.0, "cooldown": 14.0,
+      "phaseDurations": [0.8, 1.4, 0.8, 2.0], "bodyPitch": [90.0, 180.0, 270.0, 360.0], "bodyRoll": [0.0, 0.0, 0.0, 0.0],
+      "heading": [0.0, 0.0, 180.0, 180.0], "flightPitch": [10.0, 0.0, -20.0, 0.0],
+      "speedRatio": [0.75, 0.60, 0.70, 1.0], "speedUsesMinimum": [false, true, false, false], "lateralOffset": 0.0
+    },
+    {
+      "id": "jturn",
+      "minSpeedRatio": 0.50, "maxSpeedRatio": 1.0, "minAltitude": 250.0, "maxAltitude": 1000.0, "cooldown": 12.0,
+      "phaseDurations": [0.5, 0.9, 1.0], "bodyPitch": [70.0, 80.0, 0.0], "bodyRoll": [0.0, 180.0, 0.0],
+      "heading": [0.0, 0.0, 180.0], "flightPitch": [0.0, 0.0, 0.0],
+      "speedRatio": [0.45, 0.65, 1.0], "speedUsesMinimum": [false, false, false], "lateralOffset": 0.0
+    },
+    {
+      "id": "kulbit",
+      "minSpeedRatio": 0.45, "maxSpeedRatio": 0.80, "minAltitude": 300.0, "maxAltitude": 1000.0, "cooldown": 18.0,
+      "phaseDurations": [0.5, 1.2, 1.0], "bodyPitch": [110.0, 470.0, 360.0], "bodyRoll": [0.0, 0.0, 0.0],
+      "heading": [0.0, 0.0, 0.0], "flightPitch": [0.0, 0.0, 0.0],
+      "speedRatio": [0.65, 0.35, 1.0], "speedUsesMinimum": [false, false, false], "lateralOffset": 0.0
+    },
+    {
+      "id": "highg_roll",
+      "minSpeedRatio": 0.55, "maxSpeedRatio": 1.0, "minAltitude": 150.0, "maxAltitude": 1100.0, "cooldown": 8.0,
+      "phaseDurations": [0.3, 1.4, 0.5], "bodyPitch": [20.0, 0.0, 0.0], "bodyRoll": [15.0, 360.0, 360.0],
+      "heading": [0.0, 0.0, 0.0], "flightPitch": [0.0, 0.0, 0.0],
+      "speedRatio": [0.85, 0.75, 1.0], "speedUsesMinimum": [false, false, false], "lateralOffset": 30.0
+    }
+  ],
+  "afterburner": {
+    "duration": 4.0, "cooldown": 12.0, "speedMultiplier": 1.30, "accelerationMultiplier": 2.0,
+    "pitchRateMultiplier": 0.85, "recoveryDuration": 2.0, "fieldOfViewOffset": 6.0,
+    "flameLifetime": 0.32, "flameSpeedScale": 0.10, "flashDuration": 0.22
+  }
+}

@@ -11,6 +11,7 @@ public class MissileController : MonoBehaviour
     static Material smokeMaterial;
     WeaponController owner;
     float hitChance = .7f;
+    bool authoritative = true;
 
     public static void Launch(WeaponController from, Vector3 pos, Quaternion rot,
         GameRules.MissileSpec spec, float chance, float damageScale)
@@ -54,6 +55,45 @@ public class MissileController : MonoBehaviour
         m.hitChance = chance;
     }
 
+    public static void LaunchVisual(NetworkShotState shot, HealthSystem target)
+    {
+        var root = new GameObject("Remote Missile");
+        root.transform.SetPositionAndRotation(shot.position, shot.rotation);
+        GameObject prefab = Resources.Load<GameObject>("Weapons/AIM9");
+        if (prefab)
+            ModelLoader.Attach(root.transform, prefab, new Vector3(90, 0, 0), 4f);
+        else
+            GameManager.Shape(PrimitiveType.Capsule, root.transform, Vector3.zero,
+                new Vector3(.35f, .35f, 1.8f), new Color(.75f, .78f, .82f));
+
+        var trailObject = new GameObject("Remote Missile Trail");
+        trailObject.transform.SetParent(root.transform, false);
+        trailObject.transform.localPosition = new Vector3(0, 0, -2f);
+        var trail = trailObject.AddComponent<TrailRenderer>();
+        trail.time = 1.2f;
+        trail.startWidth = 1.2f;
+        trail.endWidth = .1f;
+        trail.minVertexDistance = .5f;
+        if (!trailMaterial)
+        {
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader) trailMaterial = new Material(shader);
+        }
+        if (trailMaterial) trail.sharedMaterial = trailMaterial;
+        trail.startColor = Color.white;
+        trail.endColor = new Color(1, 1, 1, 0);
+        AttachSmoke(trailObject.transform);
+
+        MissileController missile = root.AddComponent<MissileController>();
+        missile.Target = target;
+        missile.speed = Mathf.Max(1, shot.speed);
+        missile.turnRate = Mathf.Max(1, shot.turnRate);
+        missile.damage = shot.damage;
+        missile.life = Mathf.Max(.1f, shot.life);
+        missile.fuseRadius = Mathf.Max(.1f, shot.fuseRadius);
+        missile.authoritative = false;
+    }
+
     static void AttachSmoke(Transform anchor)
     {
         if (PlayerPrefs.GetInt("VaporFx", 1) == 0) return;
@@ -84,6 +124,8 @@ public class MissileController : MonoBehaviour
         main.startSpeed = 1.5f;
         main.startSize = 1.6f;
         main.startColor = new Color(.72f, .74f, .76f, .65f);
+        main.maxParticles = Mathf.Max(1, Effect.ParticleLimit(
+            Mathf.Clamp(PlayerPrefs.GetInt("SmokeQuality", 1), 0, 2)) / 4);
         main.simulationSpace = ParticleSystemSimulationSpace.World;
         var emission = particles.emission;
         emission.rateOverTime = 6 + Mathf.Clamp(PlayerPrefs.GetInt("SmokeQuality", 1), 0, 2) * 8;
@@ -101,6 +143,7 @@ public class MissileController : MonoBehaviour
         renderer.renderMode = ParticleSystemRenderMode.Billboard;
         renderer.sharedMaterial = smokeMaterial;
         particles.Play();
+        Effect.RegisterParticleSystem(particles);
     }
 
     static void AlignAIM9Visual(GameObject model)
@@ -127,8 +170,18 @@ public class MissileController : MonoBehaviour
 
     void Update()
     {
+        if (!GameManager.I)
+        {
+            Destroy(gameObject);
+            return;
+        }
         if (GameManager.I.Current == GameManager.State.Over || (life -= Time.deltaTime) <= 0)
         {
+            if (!authoritative)
+            {
+                Destroy(gameObject);
+                return;
+            }
             var playerHealth = GameManager.I.Player ? GameManager.I.Player.GetComponent<HealthSystem>() : null;
             var countermeasures = GameManager.I.Player
                 ? GameManager.I.Player.GetComponent<CountermeasureController>()
@@ -157,9 +210,16 @@ public class MissileController : MonoBehaviour
             Vector3 impactPosition = Target.transform.position;
             Effect.SmallExplosion(impactPosition, 4f);
             Sfx.PlayAt("explosion_small", impactPosition);
+            if (!authoritative)
+            {
+                Destroy(gameObject);
+                return;
+            }
             float chance = hitChance;
             EnemyAI evasiveTarget = Target.GetComponent<EnemyAI>();
             if (evasiveTarget && evasiveTarget.IsEvading) chance = Mathf.Max(0, chance - .2f);
+            ManeuverController maneuvering = Target.GetComponent<ManeuverController>();
+            if (maneuvering) chance *= 1 - maneuvering.MissileEvadeChance;
             if (Random.value <= chance)
             {
                 Target.Damage(damage);

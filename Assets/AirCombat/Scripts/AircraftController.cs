@@ -1,6 +1,7 @@
 using UnityEngine;
 
 // 玩家與敵機共用的街機式飛行模型
+[DefaultExecutionOrder(100)]
 public class AircraftController : MonoBehaviour
 {
     public float minSpeed = 50, maxSpeed = 160, acceleration = 45;
@@ -8,9 +9,22 @@ public class AircraftController : MonoBehaviour
     public float ManeuverabilityMultiplier { get; set; } = 1;
     public float Speed { get; private set; } = 90;
     public float TargetSpeed { get; private set; } = 90;
+    public Vector3 FlightDirection => flightDirection;
+    public float EffectiveMaxSpeed
+    {
+        get
+        {
+            float minimum;
+            float maximum;
+            GetSpeedEnvelope(out minimum, out maximum);
+            return maximum;
+        }
+    }
+    public float NominalEffectiveMaxSpeed =>
+        EffectiveMaxSpeed / Mathf.Max(afterburnerSpeedMultiplier, .01f);
     public bool OutOfBounds { get; private set; }
     public float LoadRatio { get; private set; }
-    public Vector3 Velocity => transform.forward * Speed;
+    public Vector3 Velocity => flightDirection * Speed;
     bool wasOutOfBounds;
 
     [HideInInspector] public float pitch, roll, yaw, throttle; // -1..1
@@ -18,6 +32,13 @@ public class AircraftController : MonoBehaviour
     Transform modelRoot;
     F14WingSweep wingSweep;
     Bounds visualBounds;
+    Vector3 flightDirection = Vector3.forward;
+    Vector3 maneuverLateralVelocity;
+    Quaternion maneuverRotation;
+    bool maneuverMotionActive, afterburnerActive;
+    float afterburnerSpeedMultiplier = 1f, afterburnerAccelerationMultiplier = 1f;
+    float afterburnerPitchRateMultiplier = 1f;
+    float speedRecoveryDuration, speedRecoveryElapsed, speedRecoveryStart;
 
     public Bounds VisualBounds => visualBounds;
 
@@ -28,10 +49,76 @@ public class AircraftController : MonoBehaviour
         pitchRate = spec.PitchSpeed;
         Speed = Mathf.Min(90, maxSpeed);
         TargetSpeed = Speed;
+        flightDirection = transform.forward;
         ConfigureVisuals(spec);
         wingSweep = GetComponent<F14WingSweep>();
         if (spec.Id == "F14" && !wingSweep)
             wingSweep = gameObject.AddComponent<F14WingSweep>();
+    }
+
+    public void SetAfterburner(bool active, AfterburnerProfile tuning)
+    {
+        if (afterburnerActive == active) return;
+        afterburnerActive = active;
+        afterburnerSpeedMultiplier = active ? tuning.speedMultiplier : 1f;
+        afterburnerAccelerationMultiplier = active ? tuning.accelerationMultiplier : 1f;
+        afterburnerPitchRateMultiplier = active ? tuning.pitchRateMultiplier : 1f;
+        if (active)
+        {
+            speedRecoveryDuration = 0;
+            TargetSpeed = EffectiveMaxSpeed;
+        }
+        else
+        {
+            float minimum;
+            float maximum;
+            GetSpeedEnvelope(out minimum, out maximum);
+            TargetSpeed = Mathf.Clamp(TargetSpeed, minimum, maximum);
+            speedRecoveryStart = Mathf.Max(Speed, TargetSpeed);
+            speedRecoveryDuration = Mathf.Max(0, tuning.recoveryDuration);
+            speedRecoveryElapsed = 0;
+        }
+    }
+
+    public void ApplyManeuverPose(Vector3 direction, Quaternion rotation, float speed,
+        Vector3 lateralVelocity)
+    {
+        maneuverMotionActive = true;
+        flightDirection = direction.sqrMagnitude > .0001f ? direction.normalized : transform.forward;
+        maneuverRotation = rotation;
+        maneuverLateralVelocity = lateralVelocity;
+        Speed = Mathf.Max(0, speed);
+        TargetSpeed = Speed;
+    }
+
+    // 由目前速度在指定秒數內緩慢回到目標速度
+    public void RecoverSpeed(float target, float duration)
+    {
+        TargetSpeed = target;
+        speedRecoveryStart = Speed;
+        speedRecoveryDuration = duration;
+        speedRecoveryElapsed = 0;
+    }
+
+    public void ClearManeuverPose()
+    {
+        maneuverMotionActive = false;
+        maneuverLateralVelocity = Vector3.zero;
+        flightDirection = transform.forward;
+    }
+
+    public void ApplyNetworkState(Vector3 direction, float speed, bool afterburner, bool wingsSwept)
+    {
+        flightDirection = direction.sqrMagnitude > .0001f ? direction.normalized : transform.forward;
+        Speed = Mathf.Max(0, speed);
+        TargetSpeed = Speed;
+        if (afterburner != afterburnerActive)
+        {
+            AfterburnerProfile profile = ManeuverTuning.Current != null
+                ? ManeuverTuning.Current.afterburner : null;
+            if (profile != null) SetAfterburner(afterburner, profile);
+        }
+        if (wingSweep) wingSweep.SetSwept(wingsSwept);
     }
 
     public void AdjustSpeed(float direction)
@@ -51,7 +138,7 @@ public class AircraftController : MonoBehaviour
         float sweep = wingSweep ? wingSweep.SweepRatio : 1f;
         float wingSpeedScale = wingSweep ? Mathf.Lerp(.85f, 1.12f, sweep) : 1f;
         float wingMinSpeedScale = wingSweep ? Mathf.Lerp(.7f, 1f, sweep) : 1f;
-        effectiveMaxSpeed = maxSpeed * loadSpeedScale * wingSpeedScale;
+        effectiveMaxSpeed = maxSpeed * loadSpeedScale * wingSpeedScale * afterburnerSpeedMultiplier;
         effectiveMinSpeed = Mathf.Min(minSpeed * wingMinSpeedScale, effectiveMaxSpeed);
     }
 
@@ -97,14 +184,22 @@ public class AircraftController : MonoBehaviour
         LoadRatio = weapons ? weapons.LoadRatio : 0;
         float normalizedLoad = Mathf.Clamp01(LoadRatio);
         float agility = 1 - .35f * normalizedLoad;
-        float accelerationScale = 1 - .25f * normalizedLoad;
+        float accelerationScale = (1 - .25f * normalizedLoad) * afterburnerAccelerationMultiplier;
         float sweep = wingSweep ? wingSweep.SweepRatio : 1f;
         float wingHandlingScale = wingSweep ? Mathf.Lerp(1.25f, .8f, sweep) : 1f;
         float effectiveMinSpeed, effectiveMaxSpeed;
         GetSpeedEnvelope(out effectiveMinSpeed, out effectiveMaxSpeed);
         TargetSpeed = Mathf.Clamp(TargetSpeed + throttle * acceleration * accelerationScale * dt,
             effectiveMinSpeed, effectiveMaxSpeed);
-        Speed = Mathf.MoveTowards(Speed, TargetSpeed, acceleration * accelerationScale * dt);
+        if (speedRecoveryDuration > 0)
+        {
+            speedRecoveryElapsed += dt;
+            float recovery = Mathf.Clamp01(speedRecoveryElapsed / speedRecoveryDuration);
+            Speed = Mathf.Lerp(speedRecoveryStart, Mathf.Clamp(TargetSpeed, effectiveMinSpeed, effectiveMaxSpeed), recovery);
+            if (recovery >= 1) speedRecoveryDuration = 0;
+        }
+        else
+            Speed = Mathf.MoveTowards(Speed, TargetSpeed, acceleration * accelerationScale * dt);
 
         Vector3 flat = new Vector3(transform.position.x, 0, transform.position.z);
         OutOfBounds = flat.magnitude > GameManager.ArenaRadius || transform.position.y < 60 || transform.position.y > 1200;
@@ -113,12 +208,27 @@ public class AircraftController : MonoBehaviour
             Sfx.Play2D(OutOfBounds ? "return_to_battle" : "return_complete");
         wasOutOfBounds = OutOfBounds;
 
-        if (OutOfBounds) Turn(new Vector3(0, 500, 0) - transform.position, 60);
+        if (OutOfBounds)
+        {
+            maneuverMotionActive = false;
+            Turn(new Vector3(0, 500, 0) - transform.position, 60);
+            flightDirection = transform.forward;
+        }
+        else if (maneuverMotionActive)
+        {
+            transform.rotation = maneuverRotation;
+            transform.position += (flightDirection * Speed + maneuverLateralVelocity) * dt;
+            return;
+        }
         else if (steer.HasValue)
+        {
             Turn(steer.Value, 55 * agility * ManeuverabilityMultiplier * wingHandlingScale);
+            flightDirection = transform.forward;
+        }
         else
         {
-            transform.Rotate(-pitch * pitchRate * agility * wingHandlingScale * dt,
+            transform.Rotate(-pitch * pitchRate * agility * wingHandlingScale *
+                    afterburnerPitchRateMultiplier * dt,
                 yaw * yawRate * agility * wingHandlingScale * dt,
                 roll * rollRate * agility * wingHandlingScale * dt, Space.Self);
             if (Mathf.Abs(transform.forward.y) < .9f)
@@ -127,8 +237,9 @@ public class AircraftController : MonoBehaviour
                 transform.Rotate(0, -Mathf.Sin(bank * Mathf.Deg2Rad) * bankTurnRate * dt, 0, Space.World);
                 if (roll == 0 && pitch == 0) transform.Rotate(0, 0, -bank * autoLevel * dt, Space.Self);
             }
+            flightDirection = transform.forward;
         }
-        transform.position += transform.forward * Speed * dt;
+        transform.position += flightDirection * Speed * dt;
     }
 
     void Turn(Vector3 dir, float rate) =>

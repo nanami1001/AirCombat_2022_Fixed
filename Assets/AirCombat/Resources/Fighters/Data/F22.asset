@@ -29,6 +29,13 @@ MonoBehaviour:
   Missiles:
   - AIM-9X
   - AIM-120D
+  Maneuvers:
+  - cobra
+  - pendulum
+  - jturn
+  - kulbit
+  - highg_roll
+  Afterburner: 0
   GunName: M61A2 20mm
   ModelForward: {x: 1, y: 0, z: 0}
   ModelUp: {x: 0, y: 1, z: 0}

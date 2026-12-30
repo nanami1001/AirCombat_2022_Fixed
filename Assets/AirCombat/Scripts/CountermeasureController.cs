@@ -31,6 +31,8 @@ public sealed class CountermeasureController : MonoBehaviour
 
     public bool TryDeploy()
     {
+        if (GameManager.I && GameManager.I.IsNetworkBattle &&
+            (!NetworkSession.I || !NetworkSession.I.IsHost)) return false;
         if (!GameManager.I || !GameManager.I.CanFight || remaining <= 0) return false;
 
         WeaponController weapons = GetComponent<WeaponController>();
@@ -45,6 +47,20 @@ public sealed class CountermeasureController : MonoBehaviour
         weapons.ApplyMissileHitChanceBoost(HitChanceBonus, boostUntil);
         Effect.CountermeasureFlare(transform.position - transform.forward * 4);
         Sfx.PlayAt("countermeasure_release", transform.position);
+        NetworkAircraft networkAircraft = GetComponent<NetworkAircraft>();
+        if (GameManager.I.IsNetworkBattle && NetworkSession.I && NetworkSession.I.IsHost &&
+            networkAircraft && GameManager.I.Player == weapons)
+            NetworkSession.I.SendToRemote(NetworkMessageType.PlayerAction, new NetworkActionState
+            {
+                ownerId = networkAircraft.OwnerId,
+                action = (int)NetworkActionKind.Countermeasure
+            });
         return true;
+    }
+
+    public void ApplyNetworkState(int count, float boostRemaining)
+    {
+        remaining = Mathf.Clamp(count, 0, Capacity);
+        boostUntil = boostRemaining > 0 ? Time.time + boostRemaining : 0;
     }
 }

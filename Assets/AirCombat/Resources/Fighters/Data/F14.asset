@@ -30,6 +30,8 @@ MonoBehaviour:
   - AIM-9
   - AIM-7
   - AIM-54
+  Maneuvers: []
+  Afterburner: 1
   GunName: M61A1 20mm
   ModelForward: {x: -1, y: 0, z: 0}
   ModelUp: {x: 0, y: 0, z: 1}

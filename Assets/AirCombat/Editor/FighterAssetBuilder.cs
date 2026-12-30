@@ -588,6 +588,8 @@ public static class FighterAssetBuilder
             data.LockDistanceKm = fighter.lockKm;
             data.LockTargets = fighter.lockTargets;
             data.Missiles = fighter.missiles;
+            data.Maneuvers = fighter.maneuvers ?? new string[0];
+            data.Afterburner = fighter.afterburner;
             data.GunName = fighter.gun;
             data.ModelForward = new Vector3(fighter.nose[0], fighter.nose[1], fighter.nose[2]).normalized;
             data.ModelUp = new Vector3(fighter.up[0], fighter.up[1], fighter.up[2]).normalized;

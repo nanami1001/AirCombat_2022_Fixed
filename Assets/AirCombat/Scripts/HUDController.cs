@@ -4,12 +4,15 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Audio;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 public class HUDController : MonoBehaviour
 {
     public static HUDController I { get; private set; }
+    public static Key F14WingSweepKey { get; private set; } = Key.B;
+    const string F14WingSweepKeyPreference = "F14WingSweepKey";
     static readonly Color Cyan = new Color(0.208f, 0.949f, 0.878f, 1f);
     static readonly Color TextColor = new Color(0.910f, 0.965f, 1f, 1f);
     static readonly Color PanelColor = new Color(6f / 255f, 17f / 255f, 31f / 255f, 0.92f);
@@ -33,6 +36,8 @@ public class HUDController : MonoBehaviour
     int qualityIndex = 1, smokeQualityIndex = 1;
     bool invertY, afterburnerFx = true, vaporFx = true, dynamicLights = true;
     bool subtitles = true, colorAssist;
+    bool rebindingF14WingSweepKey;
+    string wingSweepBindingMessage;
     float hudScale = 1f;
     readonly int[] resolutions = { 1280, 1600, 1920 };
     int resolutionIndex = 2;
@@ -51,17 +56,40 @@ public class HUDController : MonoBehaviour
     Image lockWarning;
     bool lastPaused;
     bool pausedInstructions;
+    bool lastNetworkMenuOpen;
+    float nextNetworkRoomRefresh;
     float previousPlayerHp = -1f;
+    int lastNetworkRoomRevision = -1;
+    TMP_InputField networkNameInput, networkAddressInput;
+    Button networkJoinButton;
+    TMP_Text networkStatusText, networkDisconnectText;
     ScrollRect fighterScroll;
     float savedScroll = 1f;
     string scrollFaction;
     readonly List<WarningSlot> warningSlots = new List<WarningSlot>();
+    readonly List<ManeuverSkillSlot> maneuverSkillSlots = new List<ManeuverSkillSlot>();
+    TMP_Text maneuverStatusText;
 
     sealed class WarningSlot
     {
         public RectTransform Root;
         public TMP_Text Text;
         public Image Icon;
+    }
+
+    sealed class ManeuverSkillSlot
+    {
+        public string Id;
+        public string Name;
+        public bool IsAfterburner;
+        public float Cooldown;
+        public RectTransform Root;
+        public Image Icon;
+        public Image CooldownMask;
+        public TMP_Text CooldownText;
+        public Outline FrameOutline;
+        public bool WasCooling;
+        public float ReadyPulseRemaining;
     }
 
     void Awake()
@@ -72,6 +100,10 @@ public class HUDController : MonoBehaviour
             return;
         }
         I = this;
+        int savedWingSweepKey = PlayerPrefs.GetInt(F14WingSweepKeyPreference, (int)Key.B);
+        Key configuredWingSweepKey = (Key)savedWingSweepKey;
+        F14WingSweepKey = IsBindableWingSweepKey(configuredWingSweepKey)
+            ? configuredWingSweepKey : Key.B;
         masterVolume = PlayerPrefs.GetFloat("MasterVolume", 1f);
         musicVolume = PlayerPrefs.GetFloat("MusicVolume", 1f);
         sfxVolume = PlayerPrefs.GetFloat("SfxVolume", 1f);
@@ -106,8 +138,21 @@ public class HUDController : MonoBehaviour
     void Update()
     {
         if (!canvas) return;
+        if (rebindingF14WingSweepKey)
+        {
+            CaptureWingSweepKey();
+            return;
+        }
         var game = GameManager.I;
-        if (game && (game.Current != lastState || game.Paused != lastPaused))
+        RoomController room = RoomController.I;
+        bool refreshRoomLatency = game && game.Current == GameManager.State.NetworkRoom &&
+            room && room.IsConnected && Time.unscaledTime >= nextNetworkRoomRefresh;
+        if (refreshRoomLatency) nextNetworkRoomRefresh = Time.unscaledTime + 1f;
+        if (game && (game.Current != lastState || game.Paused != lastPaused ||
+            game.NetworkMenuOpen != lastNetworkMenuOpen ||
+            ((game.Current == GameManager.State.NetworkRoom ||
+              (game.Current == GameManager.State.Over && game.IsNetworkBattle)) && room &&
+             room.Revision != lastNetworkRoomRevision) || refreshRoomLatency))
             Rebuild();
         if (game && game.SelectionRevision != lastSelectionRevision &&
             (game.Current == GameManager.State.AircraftSelect || game.Current == GameManager.State.Loadout))
@@ -120,6 +165,12 @@ public class HUDController : MonoBehaviour
         else if (game && !game.Paused &&
             (game.Current == GameManager.State.Countdown || game.Current == GameManager.State.Playing))
             RefreshCombat(game);
+        if (game && game.Current == GameManager.State.NetworkMenu)
+            RefreshNetworkMenu();
+        if (game && game.IsNetworkBattle && game.DisconnectTimeRemaining > 0 &&
+            networkDisconnectText)
+            networkDisconnectText.text = $"對手連線中斷：{game.NetworkDisconnectReason}\n" +
+                $"將於 {Mathf.CeilToInt(game.DisconnectTimeRemaining)} 秒後返回主選單";
     }
 
     void CreateCanvas()
@@ -166,6 +217,10 @@ public class HUDController : MonoBehaviour
     {
         for (int i = root.childCount - 1; i >= 0; i--)
             Destroy(root.GetChild(i).gameObject);
+        maneuverSkillSlots.Clear();
+        maneuverStatusText = null;
+        networkNameInput = networkAddressInput = null;
+        networkStatusText = networkDisconnectText = null;
     }
 
     RectTransform Panel(string name, Sprite sprite, Vector2 anchorMin, Vector2 anchorMax,
@@ -352,6 +407,8 @@ public class HUDController : MonoBehaviour
         lastSelectionRevision = game.SelectionRevision;
         lastState = game.Current;
         lastPaused = game.Paused;
+        lastNetworkMenuOpen = game.NetworkMenuOpen;
+        lastNetworkRoomRevision = RoomController.I ? RoomController.I.Revision : -1;
         // 戰鬥畫面用 Expand，任何長寬比下面板都不會超過畫面的 18% x 20%
         bool inCombat = !game.Paused && (game.Current == GameManager.State.Countdown ||
             game.Current == GameManager.State.Playing);
@@ -373,6 +430,12 @@ public class HUDController : MonoBehaviour
             {
                 case GameManager.State.MainMenu:
                     DrawMainMenu(game);
+                    break;
+                case GameManager.State.NetworkMenu:
+                    DrawNetworkMenu();
+                    break;
+                case GameManager.State.NetworkRoom:
+                    DrawNetworkRoom();
                     break;
                 case GameManager.State.Instructions:
                     DrawInstructions(game);
@@ -401,14 +464,22 @@ public class HUDController : MonoBehaviour
                     break;
             }
         }
+        if (game.IsNetworkBattle && game.Current == GameManager.State.Playing &&
+            game.NetworkMenuOpen && game.DisconnectTimeRemaining <= 0)
+            DrawNetworkBattleMenu(game);
+        if (game.IsNetworkBattle && game.DisconnectTimeRemaining > 0)
+            DrawNetworkDisconnect(game);
         DrawPostStartNavigation(game);
     }
 
     void DrawPostStartNavigation(GameManager game)
     {
         if (game.Current == GameManager.State.MainMenu ||
+            game.Current == GameManager.State.NetworkMenu ||
+            game.Current == GameManager.State.NetworkRoom ||
             game.Current == GameManager.State.Countdown ||
             game.Current == GameManager.State.Playing ||
+            game.IsNetworkBattle ||
             (game.Paused && game.Current != GameManager.State.Settings &&
              game.Current != GameManager.State.Instructions))
             return;
@@ -446,17 +517,249 @@ public class HUDController : MonoBehaviour
         Text(root, "Subtitle", "ORIGINAL 3D AIR COMBAT", 18, TextAlignmentOptions.Left,
             Vector2.zero, Vector2.zero, new Vector2(322, 884), new Vector2(500, 40), TextColor);
 
-        var buttons = new Vector2(660, -150);
+        var buttons = new Vector2(660, -110);
         CreateButton(root, "Start", "開始遊戲", buttons, new Vector2(360, 80),
             () => game.Navigate(GameManager.State.Difficulty), iconPath: "icons/png/ic_play");
-        CreateButton(root, "Controls", "操作說明", new Vector2(buttons.x, buttons.y - 92),
+        CreateButton(root, "LAN", "區域連線", new Vector2(buttons.x, buttons.y - 88),
+            new Vector2(360, 80), () => game.OpenNetworkMenu());
+        CreateButton(root, "Controls", "操作說明", new Vector2(buttons.x, buttons.y - 176),
             new Vector2(360, 80), () => game.Navigate(GameManager.State.Instructions),
             iconPath: "icons/png/ic_help");
-        CreateButton(root, "Settings", "設定", new Vector2(buttons.x, buttons.y - 184),
+        CreateButton(root, "Settings", "設定", new Vector2(buttons.x, buttons.y - 264),
             new Vector2(360, 80), () => game.Navigate(GameManager.State.Settings),
             iconPath: "icons/png/ic_settings");
-        CreateButton(root, "Exit", "離開遊戲", new Vector2(buttons.x, buttons.y - 276),
+        CreateButton(root, "Exit", "離開遊戲", new Vector2(buttons.x, buttons.y - 352),
             new Vector2(360, 80), () => Application.Quit(), true, "icons/png/ic_exit");
+    }
+
+    void DrawNetworkMenu()
+    {
+        FullBackground("bg_panel_aux");
+        Text(root, "Network Title", "雙人區域連線", 44, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(600, 70), Cyan);
+        var panel = Panel("Network Connect Panel", Sprite("ui/png/panel_large"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(900, 600));
+        Text(panel, "Player Name Label", "玩家名稱（最多 12 字）", 24, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 205), new Vector2(600, 40), Cyan);
+        networkNameInput = CreateInputField(panel, "Player Name Input",
+            PlayerPrefs.GetString("NetworkPlayerName", string.Empty),
+            "輸入玩家名稱；留白使用預設名稱", new Vector2(0, 145), new Vector2(600, 64), 12);
+        Text(panel, "Host Address Label", "主機 IPv4 位址", 24, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 55), new Vector2(600, 40), Cyan);
+        networkAddressInput = CreateInputField(panel, "Host Address Input",
+            PlayerPrefs.GetString("LastNetworkAddress", string.Empty),
+            "例如 192.168.1.25", new Vector2(0, -5), new Vector2(600, 64), 15);
+
+        CreateButton(panel, "Create LAN Room", "建立房間", new Vector2(-175, -125),
+            new Vector2(300, 76), () =>
+            {
+                if (RoomController.I)
+                    RoomController.I.CreateRoom(networkNameInput ? networkNameInput.text : string.Empty);
+            });
+        networkJoinButton = CreateButton(panel, "Join LAN Room", "加入房間", new Vector2(175, -125),
+            new Vector2(300, 76), () =>
+            {
+                string address = networkAddressInput ? networkAddressInput.text : string.Empty;
+                PlayerPrefs.SetString("LastNetworkAddress", address);
+                if (RoomController.I)
+                    RoomController.I.JoinRoom(networkNameInput ? networkNameInput.text : string.Empty, address);
+            });
+        networkStatusText = Text(panel, "Network Status", "", 20, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, -205), new Vector2(780, 54), Amber);
+        CreateButton(root, "Network Back", "返回", new Vector2(0, -450),
+            new Vector2(300, 72), () => GameManager.I.Navigate(GameManager.State.MainMenu),
+            iconPath: "icons/png/ic_back");
+        RefreshNetworkMenu();
+    }
+
+    void RefreshNetworkMenu()
+    {
+        if (!networkStatusText) return;
+        RoomController room = RoomController.I;
+        if (!room)
+        {
+            networkStatusText.text = "連線服務尚未初始化。";
+            return;
+        }
+        if (networkJoinButton)
+            networkJoinButton.interactable = !room.IsRoomActive &&
+                RoomController.IsValidIPv4Address(networkAddressInput ? networkAddressInput.text : string.Empty);
+        networkStatusText.text = !string.IsNullOrEmpty(room.LastError)
+            ? room.LastError
+            : room.IsJoining ? "正在等待主機接受連線…"
+            : "同一區域網路內使用 IPv4；UDP 7777；最多兩位玩家。";
+    }
+
+    TMP_InputField CreateInputField(RectTransform parent, string name, string value,
+        string placeholderText, Vector2 position, Vector2 size, int characterLimit)
+    {
+        var fieldObject = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(TMP_InputField));
+        RectTransform fieldRect = fieldObject.GetComponent<RectTransform>();
+        fieldRect.SetParent(parent, false);
+        fieldRect.anchorMin = fieldRect.anchorMax = new Vector2(.5f, .5f);
+        fieldRect.pivot = new Vector2(.5f, .5f);
+        fieldRect.anchoredPosition = position;
+        fieldRect.sizeDelta = size;
+        Image background = fieldObject.GetComponent<Image>();
+        background.color = new Color(.035f, .09f, .14f, .98f);
+
+        var viewportObject = new GameObject("Text Viewport", typeof(RectTransform), typeof(RectMask2D));
+        RectTransform viewport = viewportObject.GetComponent<RectTransform>();
+        viewport.SetParent(fieldRect, false);
+        viewport.anchorMin = Vector2.zero;
+        viewport.anchorMax = Vector2.one;
+        viewport.offsetMin = new Vector2(18, 8);
+        viewport.offsetMax = new Vector2(-18, -8);
+        TMP_Text text = Text(viewport, "Text", "", 24, TextAlignmentOptions.MidlineLeft,
+            Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        TMP_Text placeholder = Text(viewport, "Placeholder", placeholderText, 22,
+            TextAlignmentOptions.MidlineLeft, Vector2.zero, Vector2.one,
+            Vector2.zero, Vector2.zero, new Color(.67f, .76f, .82f, .65f));
+        TMP_InputField input = fieldObject.GetComponent<TMP_InputField>();
+        input.textViewport = viewport;
+        input.textComponent = text;
+        input.placeholder = placeholder;
+        input.targetGraphic = background;
+        input.characterLimit = characterLimit;
+        input.lineType = TMP_InputField.LineType.SingleLine;
+        input.text = value;
+        return input;
+    }
+
+    void DrawNetworkRoom()
+    {
+        FullBackground("bg_hangar");
+        RoomController room = RoomController.I;
+        if (!room) return;
+        Text(root, "Room Title", "區域連線房間", 44, TextAlignmentOptions.Left,
+            Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(600, 70), Cyan);
+        var panel = Panel("Room Panel", Sprite("ui/png/panel_large"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 10), new Vector2(1180, 570));
+        NetworkPlayerInfo host = room.HostPlayer;
+        NetworkPlayerInfo guest = room.GuestPlayer;
+        Text(panel, "Host Player", FormatRoomPlayer("主機", host, room.IsHost),
+            26, TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(-280, 100), new Vector2(480, 210), TextColor);
+        Text(panel, "Guest Player", FormatRoomPlayer("客戶端", guest, !room.IsHost),
+            26, TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(280, 100), new Vector2(480, 210), guest != null ? TextColor : Amber);
+        string status = room.IsJoining ? "正在連線…" :
+            room.IsConnected ? "雙方已連線" : "等待對手加入";
+        Text(panel, "Room Status", $"{status}\n主機 IP：{room.HostAddress}　UDP {NetworkSession.Port}" +
+            (room.IsConnected ? $"　延遲：{room.PingMilliseconds:0} ms" : ""),
+            20, TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, -40), new Vector2(960, 64),
+            room.IsConnected ? LatencyColor(room.PingMilliseconds) : Amber);
+        if (!string.IsNullOrEmpty(room.HostAddress))
+            CreateButton(panel, "Copy Host IP", "複製 IP", new Vector2(505, -110),
+                new Vector2(120, 46), () => GUIUtility.systemCopyBuffer = room.HostAddress);
+
+        CreateButton(panel, "Room Select Aircraft", "選擇戰機／掛載", new Vector2(-390, -190),
+            new Vector2(310, 72), room.BeginFighterSelection);
+        NetworkPlayerInfo local = room.LocalPlayer;
+        Button ready = CreateButton(panel, "Room Ready",
+            local != null && local.ready ? "取消準備" : "準備",
+            new Vector2(0, -190), new Vector2(270, 72), room.ToggleReady);
+        ready.interactable = room.IsConnected;
+        if (room.IsHost)
+        {
+            Button start = CreateButton(panel, "Room Start", "開始對戰", new Vector2(390, -190),
+                new Vector2(310, 72), room.StartMatch);
+            start.interactable = room.CanStart;
+        }
+        else
+            Text(panel, "Room Wait For Host", "等待主機開始", 23,
+                TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(390, -190), new Vector2(310, 72), Amber);
+        if (!string.IsNullOrEmpty(room.LastError))
+            Text(panel, "Room Error", room.LastError, 19, TextAlignmentOptions.Center,
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Vector2(0, -130), new Vector2(800, 40), Red);
+
+        CreateButton(root, "Room Leave", "離開房間", new Vector2(0, -455),
+            new Vector2(300, 72), room.LeaveRoom, true, "icons/png/ic_back");
+    }
+
+    string FormatRoomPlayer(string label, NetworkPlayerInfo player, bool local)
+    {
+        if (player == null)
+            return label + "\n等待加入…";
+        GameManager game = GameManager.I;
+        FighterData fighter = game ? Array.Find(game.Fighters,
+            candidate => candidate && candidate.Id == player.fighterId) : null;
+        string fighterName = fighter ? fighter.DisplayName : "尚未選機";
+        string status = player.ready ? "已準備" : "尚未準備";
+        return $"{label}{(local ? "（本機）" : "")}\n{player.playerName}\n" +
+            $"{fighterName}\n{status}";
+    }
+
+    static Color LatencyColor(float milliseconds)
+    {
+        return milliseconds < 50f ? Green : milliseconds <= 120f ? Amber : Red;
+    }
+
+    void DrawNetworkBattleMenu(GameManager game)
+    {
+        var dim = new GameObject("Network Menu Dim", typeof(RectTransform), typeof(Image));
+        RectTransform dimRect = dim.GetComponent<RectTransform>();
+        dimRect.SetParent(root, false);
+        dimRect.anchorMin = Vector2.zero;
+        dimRect.anchorMax = Vector2.one;
+        dimRect.offsetMin = Vector2.zero;
+        dimRect.offsetMax = Vector2.zero;
+        dim.GetComponent<Image>().color = new Color(.01f, .04f, .08f, .72f);
+
+        var panel = Panel("Network Battle Menu", Sprite("ui/png/window_dialog"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(590, 500));
+        Text(panel, "Network Battle Menu Title", "多人戰鬥選單", 34,
+            TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 190), new Vector2(440, 60), Cyan);
+        Text(panel, "Network Battle Menu Hint", "飛機會繼續直線飛行；此選單不會暫停全域時間。",
+            18, TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 135), new Vector2(500, 48), TextColor);
+        CreateButton(panel, "Network Resume", "返回戰鬥", new Vector2(0, 65),
+            new Vector2(340, 70), game.CloseNetworkMenu);
+        CreateButton(panel, "Network Surrender", game.NetworkSurrenderConfirm
+                ? "再次按下確認認輸" : "認輸",
+            new Vector2(0, -25), new Vector2(340, 70), () =>
+            {
+                game.PressNetworkSurrender();
+                Rebuild();
+            }, true);
+        CreateButton(panel, "Network Leave Battle", "離開連線對戰", new Vector2(0, -115),
+            new Vector2(340, 70), () =>
+            {
+                if (RoomController.I) RoomController.I.LeaveRoom();
+            }, true);
+    }
+
+    void DrawNetworkDisconnect(GameManager game)
+    {
+        var dim = new GameObject("Network Disconnect Dim", typeof(RectTransform), typeof(Image));
+        RectTransform dimRect = dim.GetComponent<RectTransform>();
+        dimRect.SetParent(root, false);
+        dimRect.anchorMin = Vector2.zero;
+        dimRect.anchorMax = Vector2.one;
+        dimRect.offsetMin = Vector2.zero;
+        dimRect.offsetMax = Vector2.zero;
+        dim.GetComponent<Image>().color = new Color(.01f, .04f, .08f, .78f);
+        var panel = Panel("Network Disconnect Panel", Sprite("ui/png/window_dialog"),
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(640, 340));
+        Text(panel, "Disconnect Title", "連線已中斷", 36, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 90), new Vector2(480, 58), Red);
+        networkDisconnectText = Text(panel, "Disconnect Countdown",
+            game.NetworkDisconnectReason, 22, TextAlignmentOptions.Center,
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            new Vector2(0, 15), new Vector2(560, 70), TextColor);
+        CreateButton(panel, "Disconnect Exit", "立即返回主選單", new Vector2(0, -95),
+            new Vector2(340, 68), () =>
+            {
+                if (RoomController.I) RoomController.I.LeaveRoom();
+            });
     }
 
     void DrawInstructions(GameManager game)
@@ -466,7 +769,7 @@ public class HUDController : MonoBehaviour
             Vector2.zero, Vector2.zero, new Vector2(322, 946), new Vector2(500, 70), Cyan);
 
         var panel = Panel("Controls Panel", Sprite("ui/png/panel_large"),
-            new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(880, 620));
+            new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(880, 680));
         string[] lines =
         {
             "W / S　俯仰",
@@ -476,16 +779,18 @@ public class HUDController : MonoBehaviour
             "滑鼠　調整視角",
             "滑鼠左鍵　機砲",
             "滑鼠右鍵 / Space　導彈（需完成鎖定）",
-            "1 / 2　切換機砲 / 導彈",
+            "Tab　切換機砲 / 導彈",
+            "1～5　特殊機動（依戰機支援；老舊機型為加力燃燒室）",
             "C　釋放誘導彈",
-            "F-14　Tab 切換機翼（展開可低速飛行／後掠速度較快）",
-            "Esc　暫停"
+            "F-14　" + F14WingSweepKey + " 切換機翼（展開可低速飛行／後掠速度較快）",
+            "Esc　單人暫停；多人戰鬥選單（不會暫停模擬）",
+            "區域連線：輸入主機 IPv4；UDP 7777；最多兩位玩家"
         };
         for (int i = 0; i < lines.Length; i++)
         {
             Text(panel, "Control " + i, lines[i], 24, TextAlignmentOptions.MidlineLeft,
                 new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                new Vector2(0, 210 - i * 48), new Vector2(720, 40),
+                new Vector2(0, 252 - i * 39), new Vector2(760, 36),
                 i % 2 == 0 ? TextColor : Cyan);
         }
         CreateButton(root, "Back", "返回", new Vector2(0, -450),
@@ -579,8 +884,18 @@ public class HUDController : MonoBehaviour
             new Vector2(130, -325), new Vector2(210, 64), () => { subtitles = !subtitles; Rebuild(); });
         CreateButton(panel, "Color Assist", "色彩辨識：" + (colorAssist ? "開" : "關"),
             new Vector2(350, -325), new Vector2(210, 64), () => { colorAssist = !colorAssist; Rebuild(); });
-        CreateButton(panel, "Reset Settings", "恢復預設", new Vector2(0, -395),
-            new Vector2(270, 56), ResetSettings, iconPath: "icons/png/ic_reset");
+        CreateButton(panel, "Reset Settings", "恢復預設", new Vector2(-235, -395),
+            new Vector2(440, 56), ResetSettings, iconPath: "icons/png/ic_reset");
+        string wingSweepKeyLabel = rebindingF14WingSweepKey
+            ? wingSweepBindingMessage
+            : $"F-14 機翼切換鍵：{F14WingSweepKey}";
+        CreateButton(panel, "F14 Wing Sweep Key", wingSweepKeyLabel, new Vector2(235, -395),
+            new Vector2(440, 56), () =>
+            {
+                rebindingF14WingSweepKey = true;
+                wingSweepBindingMessage = "請按新按鍵（Esc 取消）";
+                Rebuild();
+            });
         CreateButton(root, "SaveBack", "套用並返回", new Vector2(-190, -460),
             new Vector2(300, 74), SaveAndReturn, iconPath: "icons/png/ic_apply");
         CreateButton(root, "SettingsBack", "返回", new Vector2(190, -460),
@@ -644,6 +959,7 @@ public class HUDController : MonoBehaviour
         PlayerPrefs.SetInt("DynamicLights", dynamicLights ? 1 : 0);
         PlayerPrefs.SetInt("Subtitles", subtitles ? 1 : 0);
         PlayerPrefs.SetInt("ColorAssist", colorAssist ? 1 : 0);
+        PlayerPrefs.SetInt(F14WingSweepKeyPreference, (int)F14WingSweepKey);
         PlayerPrefs.SetFloat("HudScale", hudScale);
         PlayerPrefs.Save();
         if (Camera.main && Camera.main.GetComponent<CameraController>())
@@ -667,6 +983,7 @@ public class HUDController : MonoBehaviour
         public bool afterburnerFx = true, vaporFx = true, dynamicLights = true;
         public float mouseSensitivity = .12f, hudScale = 1;
         public string resolution = "1920x1080", quality = "medium", smokeQuality = "medium";
+        public string f14WingSweepKey = "B";
     }
 
     void ResetSettings()
@@ -692,6 +1009,10 @@ public class HUDController : MonoBehaviour
             Debug.LogError("settings_defaults.json is empty or invalid.");
             return;
         }
+        Key defaultWingSweepKey;
+        F14WingSweepKey = Enum.TryParse(defaults.f14WingSweepKey, true, out defaultWingSweepKey) &&
+            IsBindableWingSweepKey(defaultWingSweepKey) ? defaultWingSweepKey : Key.B;
+        rebindingF14WingSweepKey = false;
         masterVolume = Mathf.Clamp01(defaults.masterVolume);
         musicVolume = Mathf.Clamp01(defaults.musicVolume);
         sfxVolume = Mathf.Clamp01(defaults.sfxVolume);
@@ -735,6 +1056,70 @@ public class HUDController : MonoBehaviour
         if (string.Equals(value, "low", StringComparison.OrdinalIgnoreCase)) return 0;
         if (string.Equals(value, "high", StringComparison.OrdinalIgnoreCase)) return 2;
         return 1;
+    }
+
+    void CaptureWingSweepKey()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null) return;
+        if (keyboard.escapeKey.wasPressedThisFrame)
+        {
+            rebindingF14WingSweepKey = false;
+            wingSweepBindingMessage = null;
+            Rebuild();
+            return;
+        }
+
+        foreach (var key in keyboard.allKeys)
+        {
+            if (!key.wasPressedThisFrame) continue;
+            if (!IsBindableWingSweepKey(key.keyCode))
+            {
+                wingSweepBindingMessage = "此鍵保留；請選其他按鍵";
+                Rebuild();
+                return;
+            }
+            F14WingSweepKey = key.keyCode;
+            rebindingF14WingSweepKey = false;
+            wingSweepBindingMessage = null;
+            Rebuild();
+            return;
+        }
+    }
+
+    static bool IsBindableWingSweepKey(Key key)
+    {
+        switch (key)
+        {
+            case Key.None:
+            case Key.Tab:
+            case Key.Digit1:
+            case Key.Digit2:
+            case Key.Digit3:
+            case Key.Digit4:
+            case Key.Digit5:
+            case Key.W:
+            case Key.A:
+            case Key.S:
+            case Key.D:
+            case Key.Q:
+            case Key.E:
+            case Key.C:
+            case Key.Space:
+            case Key.Enter:
+            case Key.Escape:
+            case Key.LeftShift:
+            case Key.RightShift:
+            case Key.LeftCtrl:
+            case Key.RightCtrl:
+            case Key.LeftAlt:
+            case Key.RightAlt:
+            case Key.LeftMeta:
+            case Key.RightMeta:
+                return false;
+            default:
+                return Enum.IsDefined(typeof(Key), key);
+        }
     }
 
     void DrawDifficulty(GameManager game)
@@ -886,7 +1271,8 @@ public class HUDController : MonoBehaviour
             $"最大速度：{aircraft.Speed}　機動性：{aircraft.Agility}　耐久度：{aircraft.Durability}\n" +
             $"雷達：{aircraft.Radar}\n鎖定距離：{aircraft.LockDistanceKm} km　同時鎖定：{aircraft.LockTargets}\n" +
             $"最大掛載：{aircraft.PayloadLimit:N0} kg\n誘導彈：{CountermeasureController.CapacityFor(aircraft)} 枚\n" +
-            $"導彈：{string.Join("、", weaponNames)}\n機砲：{aircraft.GunName}";
+            $"導彈：{string.Join("、", weaponNames)}\n機砲：{aircraft.GunName}\n" +
+            $"特殊機動：{ManeuverCatalog.DisplayText(aircraft)}";
         TMP_Text detailsText = Text(details, "Aircraft Stats", info, 19,
             TextAlignmentOptions.TopLeft, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
             new Vector2(235, 55), new Vector2(450, 500), TextColor);
@@ -906,12 +1292,27 @@ public class HUDController : MonoBehaviour
         }
         CreateButton(details, "Loadout", "掛載設定", new Vector2(-230, -320),
             new Vector2(360, 76), () => game.GoToLoadout(), iconPath: "icons/png/ic_settings");
-        Button launch = CreateButton(details, "Launch", "出擊", new Vector2(230, -320),
-            new Vector2(360, 76), () => game.StartNewGame(aircraft.Id),
+        Button launch = CreateButton(details, "Launch",
+            game.NetworkRoomSelection ? "確認選機" : "出擊", new Vector2(230, -320),
+            new Vector2(360, 76), () =>
+            {
+                if (game.NetworkRoomSelection)
+                {
+                    game.SelectAircraftById(aircraft.Id);
+                    if (RoomController.I) RoomController.I.ReturnFromFighterSelection();
+                }
+                else game.StartNewGame(aircraft.Id);
+            },
             iconPath: "icons/png/ic_play");
         launch.interactable = game.LoadoutValid && aircraft.ModelPrefab;
-        CreateButton(root, "Back", "返回難度", new Vector2(-800, -450),
-            new Vector2(250, 72), () => game.Navigate(GameManager.State.Difficulty),
+        CreateButton(root, "Back", game.NetworkRoomSelection ? "返回房間" : "返回難度",
+            new Vector2(-800, -450),
+            new Vector2(250, 72), () =>
+            {
+                if (game.NetworkRoomSelection && RoomController.I)
+                    RoomController.I.ReturnFromFighterSelection();
+                else game.Navigate(GameManager.State.Difficulty);
+            },
             iconPath: "icons/png/ic_back");
     }
 
@@ -1120,8 +1521,14 @@ public class HUDController : MonoBehaviour
                 "超過掛載上限：速度最多降低 25%，機動最多降低 35%。仍可出擊。",
                 21, TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
                 new Vector2(0, -330), new Vector2(900, 42), Red);
-        var launch = CreateButton(root, "Launch", "起飛",
-            new Vector2(220, -450), new Vector2(360, 80), () => game.StartNewGame(),
+        var launch = CreateButton(root, "Launch",
+            game.NetworkRoomSelection ? "套用掛載" : "起飛",
+            new Vector2(220, -450), new Vector2(360, 80), () =>
+            {
+                if (game.NetworkRoomSelection && RoomController.I)
+                    RoomController.I.ReturnFromLoadout();
+                else game.StartNewGame();
+            },
             iconPath: "icons/png/ic_play");
         launch.interactable = aircraft.ModelPrefab && game.LoadoutValid;
         if (!aircraft.ModelPrefab)
@@ -1193,9 +1600,10 @@ public class HUDController : MonoBehaviour
             new Vector2(-420, -120), new Vector2(700, 100),
             game.Won ? Amber : Red);
 
+        bool networkResult = game.IsNetworkBattle;
         var stats = Panel("Result Stats", chevron,
             new Vector2(1, .5f), new Vector2(1, .5f),
-            new Vector2(-360, 20), new Vector2(560, 420));
+            new Vector2(-360, 20), new Vector2(560, networkResult ? 500 : 420));
         RectTransform modelPanel = Panel("Result Fighter Preview", null,
             new Vector2(.25f, .55f), new Vector2(.25f, .55f),
             Vector2.zero, new Vector2(680, 460));
@@ -1222,26 +1630,73 @@ public class HUDController : MonoBehaviour
             ? (float)game.GunHits / game.GunShotsFired * 100f : 0f;
         float missileAccuracy = game.MissileShotsFired > 0
             ? (float)game.MissileHits / game.MissileShotsFired * 100f : 0f;
-        string[] labels =
+        string[] labels;
+        if (networkResult)
         {
-            $"戰鬥耗時　{FormatTime(game.BattleDuration)}",
-            $"機砲命中率　{gunAccuracy:0.0}%",
-            $"導彈命中率　{missileAccuracy:0.0}%",
-            $"誘導彈閃避　{game.CountermeasureEvades} 次"
-        };
+            float hostGunAccuracy = game.HostGunShots > 0
+                ? (float)game.HostGunHits / game.HostGunShots * 100f : 0f;
+            float guestGunAccuracy = game.GuestGunShots > 0
+                ? (float)game.GuestGunHits / game.GuestGunShots * 100f : 0f;
+            float hostMissileAccuracy = game.HostMissileShots > 0
+                ? (float)game.HostMissileHits / game.HostMissileShots * 100f : 0f;
+            float guestMissileAccuracy = game.GuestMissileShots > 0
+                ? (float)game.GuestMissileHits / game.GuestMissileShots * 100f : 0f;
+            RoomController room = RoomController.I;
+            string hostName = room && room.HostPlayer != null ? room.HostPlayer.playerName : "主機";
+            string guestName = room && room.GuestPlayer != null ? room.GuestPlayer.playerName : "訪客";
+            labels = new[]
+            {
+                $"戰鬥耗時　{FormatTime(game.BattleDuration)}",
+                $"{hostName} 機砲命中率　{hostGunAccuracy:0.0}%",
+                $"{guestName} 機砲命中率　{guestGunAccuracy:0.0}%",
+                $"{hostName} 導彈命中率　{hostMissileAccuracy:0.0}%",
+                $"{guestName} 導彈命中率　{guestMissileAccuracy:0.0}%",
+                $"誘導彈閃避　{game.CountermeasureEvades} 次"
+            };
+        }
+        else
+        {
+            labels = new[]
+            {
+                $"戰鬥耗時　{FormatTime(game.BattleDuration)}",
+                $"機砲命中率　{gunAccuracy:0.0}%",
+                $"導彈命中率　{missileAccuracy:0.0}%",
+                $"誘導彈閃避　{game.CountermeasureEvades} 次"
+            };
+        }
         for (int i = 0; i < labels.Length; i++)
-            Text(stats, "Result Stat " + i, labels[i], 24, TextAlignmentOptions.Left,
+            Text(stats, "Result Stat " + i, labels[i], networkResult ? 20 : 24, TextAlignmentOptions.Left,
                 new Vector2(.5f, .5f), new Vector2(.5f, .5f),
-                new Vector2(20, 120 - i * 90), new Vector2(440, 60), TextColor);
+                new Vector2(20, networkResult ? 170 - i * 62 : 120 - i * 90),
+                new Vector2(480, 54), TextColor);
 
         Text(root, "Result Aircraft", resultFighter ? resultFighter.DisplayName : "",
             30, TextAlignmentOptions.Center,
             new Vector2(.5f, 0), new Vector2(.5f, 0),
             new Vector2(-350, 250), new Vector2(500, 60), TextColor);
-        CreateButton(root, "Replay", "再次戰鬥", new Vector2(-700, -450),
-            new Vector2(360, 80), () => game.Restart(), iconPath: "icons/png/ic_retry");
-        CreateButton(root, "Result Menu", "返回主頁", new Vector2(-320, -450),
-            new Vector2(360, 80), () => game.ReturnToMenu(), iconPath: "icons/png/ic_home");
+        string replayText = game.IsNetworkBattle && RoomController.I &&
+            RoomController.I.ReplayVotePending ? "已同意，等待對手" :
+            game.IsNetworkBattle ? "同意再戰" : "再次戰鬥";
+        Button replay = CreateButton(root, "Replay", replayText,
+            networkResult ? new Vector2(-650, -450) : new Vector2(-700, -450),
+            networkResult ? new Vector2(300, 80) : new Vector2(360, 80),
+            () => game.Restart(), iconPath: "icons/png/ic_retry");
+        if (game.IsNetworkBattle)
+            replay.interactable = RoomController.I && RoomController.I.IsConnected;
+        if (game.IsNetworkBattle)
+        {
+            Button returnRoom = CreateButton(root, "Result Return Room", "返回房間",
+                new Vector2(-320, -450), new Vector2(300, 80),
+                () => { if (RoomController.I) RoomController.I.ReturnToRoom(); });
+            returnRoom.interactable = RoomController.I && RoomController.I.IsConnected;
+            CreateButton(root, "Result Leave Network", "離開連線",
+                new Vector2(10, -450), new Vector2(300, 80),
+                () => { if (RoomController.I) RoomController.I.LeaveRoom(); },
+                iconPath: "icons/png/ic_home");
+        }
+        else
+            CreateButton(root, "Result Menu", "返回主頁", new Vector2(-320, -450),
+                new Vector2(360, 80), () => game.ReturnToMenu(), iconPath: "icons/png/ic_home");
     }
 
     void DrawVersus(GameManager game)
@@ -1288,7 +1743,16 @@ public class HUDController : MonoBehaviour
         if (!fighter) return;
         var panel = Panel(name, Sprite(player ? "ui/png/panel_vs_blue" : "ui/png/panel_vs_red"),
             new Vector2(.5f, .5f), new Vector2(.5f, .5f), position, new Vector2(600, 500));
-        Text(panel, "Team", player ? "玩家戰機 / 藍色" : "敵方戰機 / 紅色", 22,
+        string teamLabel = player ? "玩家戰機 / 藍色" : "敵方戰機 / 紅色";
+        RoomController room = RoomController.I;
+        if (GameManager.I && GameManager.I.IsNetworkBattle && room)
+        {
+            NetworkPlayerInfo playerInfo = player ? room.LocalPlayer :
+                room.IsHost ? room.GuestPlayer : room.HostPlayer;
+            if (playerInfo != null)
+                teamLabel = $"{playerInfo.playerName}（{(playerInfo == room.HostPlayer ? "主機" : "訪客")}）";
+        }
+        Text(panel, "Team", teamLabel, 22,
             TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
             new Vector2(0, 205), new Vector2(520, 40), player ? Cyan : Red);
         Text(panel, "Fighter Name", fighter.DisplayName, 30, TextAlignmentOptions.Center,
@@ -1409,7 +1873,7 @@ public class HUDController : MonoBehaviour
         previousPlayerHp = game.Player ? game.Player.GetComponent<HealthSystem>().HP : -1f;
 
         // 左上：生命、機砲熱量、飛行數據
-        var left = HudPanel("Player Status", new Vector2(0, 1), new Vector2(16, -16), new Vector2(345, 216));
+        var left = HudPanel("Player Status", new Vector2(0, 1), new Vector2(16, -16), new Vector2(345, 270));
         CreateStatusIconInside(left, "Player HP Icon", "icons/png/ic_hp",
             new Vector2(-147, 89), new Vector2(22, 22));
         HudText(left, "PlayerName", 18, new Vector2(10, 89), new Vector2(270, 24), Cyan).text = "我方戰機";
@@ -1421,7 +1885,8 @@ public class HUDController : MonoBehaviour
         heatSegments.Clear();
         CreateSegmentedBar(left, "Heat Segments", "status/png/bar_fill_heat",
             new Vector2(0, 3), new Vector2(313, 11), heatSegments);
-        flightText = HudText(left, "Flight Data", 17, new Vector2(0, -52), new Vector2(313, 80), TextColor);
+        flightText = HudText(left, "Flight Data", 16, new Vector2(0, -90), new Vector2(313, 88), TextColor);
+        DrawManeuverSkillBar(game.SelectedFighter);
 
         // 右上：雷達
         var radar = HudPanel("Radar", Vector2.one, new Vector2(-16, -16), new Vector2(216, 216));
@@ -1516,6 +1981,220 @@ public class HUDController : MonoBehaviour
         lockWarning.sprite = Sprite("fx/png/vignette_lock_warning");
         lockWarning.color = new Color(1f, 1f, 1f, 0f);
         lockWarning.raycastTarget = false;
+    }
+
+    void DrawManeuverSkillBar(FighterData fighter)
+    {
+        if (!fighter) return;
+
+        var supported = new List<ManeuverCatalog.ManeuverInfo>();
+        if (!fighter.Afterburner && fighter.Maneuvers != null)
+        {
+            foreach (string id in fighter.Maneuvers)
+            {
+                ManeuverCatalog.ManeuverInfo info = ManeuverCatalog.Find(id);
+                if (info != null) supported.Add(info);
+            }
+            supported.Sort((left, right) => left.Key.CompareTo(right.Key));
+        }
+        int count = fighter.Afterburner ? 1 : supported.Count;
+        if (count == 0) return;
+
+        var barObject = new GameObject("Maneuver Skill Bar", typeof(RectTransform));
+        RectTransform bar = barObject.GetComponent<RectTransform>();
+        bar.SetParent(root, false);
+        bar.anchorMin = bar.anchorMax = new Vector2(0, 1);
+        bar.pivot = new Vector2(0, 1);
+        bar.anchoredPosition = new Vector2(16, -294);
+        bar.sizeDelta = new Vector2(345, 120);
+
+        if (fighter.Afterburner)
+        {
+            ManeuverTuning tuning = ManeuverTuning.Current;
+            float cooldown = tuning != null && tuning.afterburner != null
+                ? tuning.afterburner.cooldown : 0f;
+            CreateManeuverSkillSlot(bar, 0, "afterburner", "加力燃燒室", "1～5",
+                cooldown, true, "06_Afterburner");
+        }
+        else
+        {
+            for (int i = 0; i < supported.Count; i++)
+            {
+                ManeuverCatalog.ManeuverInfo info = supported[i];
+                ManeuverTuning tuning = ManeuverTuning.Current;
+                ManeuverProfile profile = tuning != null ? tuning.Find(info.Id) : null;
+                float cooldown = profile != null ? profile.cooldown : info.Cooldown;
+                CreateManeuverSkillSlot(bar, i, info.Id, info.Name, info.Key.ToString(),
+                    cooldown, false, ManeuverIconName(info.Id));
+            }
+        }
+
+        maneuverStatusText = Text(bar, "Maneuver Status", "", 16, TextAlignmentOptions.Center,
+            new Vector2(0, 1), new Vector2(0, 1), new Vector2(172.5f, -105),
+            new Vector2(345, 20), TextColor);
+    }
+
+    void CreateManeuverSkillSlot(RectTransform bar, int index, string id, string name,
+        string key, float cooldown, bool isAfterburner, string iconName)
+    {
+        const float slotSize = 64f;
+        const float spacing = 6f;
+        float x = index * (slotSize + spacing);
+
+        var slotObject = new GameObject("Maneuver " + id, typeof(RectTransform), typeof(Image));
+        RectTransform slotRect = slotObject.GetComponent<RectTransform>();
+        slotRect.SetParent(bar, false);
+        slotRect.anchorMin = slotRect.anchorMax = new Vector2(0, 1);
+        slotRect.pivot = new Vector2(0, 1);
+        slotRect.anchoredPosition = new Vector2(x, 0);
+        slotRect.sizeDelta = new Vector2(slotSize, slotSize);
+
+        Image frame = slotObject.GetComponent<Image>();
+        frame.color = new Color(.025f, .07f, .12f, .82f);
+        frame.raycastTarget = false;
+        Outline outline = slotObject.AddComponent<Outline>();
+        outline.effectColor = HudBorder;
+        outline.effectDistance = new Vector2(2, 2);
+        outline.useGraphicAlpha = false;
+
+        var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+        RectTransform iconRect = iconObject.GetComponent<RectTransform>();
+        iconRect.SetParent(slotRect, false);
+        iconRect.anchorMin = iconRect.anchorMax = new Vector2(.5f, .5f);
+        iconRect.pivot = new Vector2(.5f, .5f);
+        iconRect.sizeDelta = new Vector2(58, 58);
+        Image icon = iconObject.GetComponent<Image>();
+        string resourcePath = "icons/png/maneuver/" + iconName;
+        icon.sprite = Sprite(resourcePath);
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+
+        if (!icon.sprite)
+        {
+            Debug.LogError("Missing maneuver HUD icon: Resources/JetFighterUI/" +
+                resourcePath + ".png", this);
+            TMP_Text fallback = Text(slotRect, "Icon Name Fallback", name, 12,
+                TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                Vector2.zero, new Vector2(58, 58), TextColor);
+            fallback.enableWordWrapping = true;
+            fallback.raycastTarget = false;
+        }
+
+        var maskObject = new GameObject("Cooldown Radial", typeof(RectTransform), typeof(Image));
+        RectTransform maskRect = maskObject.GetComponent<RectTransform>();
+        maskRect.SetParent(slotRect, false);
+        maskRect.anchorMin = maskRect.anchorMax = new Vector2(.5f, .5f);
+        maskRect.pivot = new Vector2(.5f, .5f);
+        maskRect.sizeDelta = new Vector2(58, 58);
+        Image mask = maskObject.GetComponent<Image>();
+        mask.sprite = icon.sprite;
+        mask.preserveAspect = true;
+        mask.type = Image.Type.Filled;
+        mask.fillMethod = Image.FillMethod.Radial360;
+        mask.fillOrigin = 0;
+        mask.fillClockwise = true;
+        mask.color = new Color(0, 0, 0, isAfterburner ? .58f : .38f);
+        mask.raycastTarget = false;
+        maskObject.SetActive(false);
+
+        TMP_Text cooldownText = Text(slotRect, "Cooldown Remaining", "", 14,
+            TextAlignmentOptions.Center, new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+            Vector2.zero, new Vector2(58, 24), TextColor);
+        cooldownText.raycastTarget = false;
+        cooldownText.gameObject.SetActive(false);
+
+        TMP_Text keyText = Text(bar, "Maneuver Key " + id, key, 18,
+            TextAlignmentOptions.Center, new Vector2(0, 1), new Vector2(0, 1),
+            new Vector2(x + slotSize * .5f, -78), new Vector2(slotSize, 24), TextColor);
+        keyText.raycastTarget = false;
+
+        maneuverSkillSlots.Add(new ManeuverSkillSlot
+        {
+            Id = id,
+            Name = name,
+            IsAfterburner = isAfterburner,
+            Cooldown = cooldown,
+            Root = slotRect,
+            Icon = icon,
+            CooldownMask = mask,
+            CooldownText = cooldownText,
+            FrameOutline = outline
+        });
+    }
+
+    static string ManeuverIconName(string id)
+    {
+        switch (id)
+        {
+            case "cobra": return "01_Cobra";
+            case "pendulum": return "02_Bell";
+            case "jturn": return "03_JTurn";
+            case "kulbit": return "04_Kulbit";
+            case "highg_roll": return "05_BarrelRoll";
+            default: return id;
+        }
+    }
+
+    void RefreshManeuverSkillBar(ManeuverController maneuvers)
+    {
+        if (maneuverSkillSlots.Count == 0) return;
+
+        string status = maneuvers != null && maneuvers.AfterburnerActive
+            ? "執行中　加力燃燒室"
+            : maneuvers != null && !string.IsNullOrEmpty(maneuvers.CurrentManeuverName)
+                ? "執行中　" + maneuvers.CurrentManeuverName
+                : maneuvers != null ? maneuvers.StatusMessage : null;
+        if (maneuverStatusText)
+        {
+            maneuverStatusText.text = status ?? "";
+            maneuverStatusText.color = maneuvers != null &&
+                (maneuvers.AfterburnerActive || !string.IsNullOrEmpty(maneuvers.CurrentManeuverName))
+                    ? Amber : TextColor;
+        }
+
+        foreach (ManeuverSkillSlot slot in maneuverSkillSlots)
+        {
+            float remaining = maneuvers == null ? 0
+                : slot.IsAfterburner
+                    ? maneuvers.AfterburnerCooldownRemaining
+                    : maneuvers.CooldownRemaining(slot.Id);
+            bool active = maneuvers != null && (slot.IsAfterburner
+                ? maneuvers.AfterburnerActive
+                : !string.IsNullOrEmpty(maneuvers.CurrentManeuverName) &&
+                    maneuvers.CurrentManeuverName == slot.Name);
+            bool cooling = !active && remaining > 0;
+            if (slot.WasCooling && !cooling && !active)
+                slot.ReadyPulseRemaining = .2f;
+            slot.WasCooling = cooling || (active && slot.WasCooling);
+
+            slot.FrameOutline.effectColor = active
+                ? new Color(1f, .86f, .2f, 1f)
+                : cooling ? new Color(.55f, .61f, .68f, .72f) : HudBorder;
+            slot.Icon.color = cooling && !slot.IsAfterburner
+                ? new Color(.48f, .48f, .48f, 1f) : Color.white;
+            slot.CooldownMask.gameObject.SetActive(cooling);
+            slot.CooldownText.gameObject.SetActive(cooling);
+            if (cooling)
+            {
+                slot.CooldownMask.fillAmount = slot.Cooldown > 0
+                    ? Mathf.Clamp01(remaining / slot.Cooldown) : 1f;
+                slot.CooldownText.text = remaining >= 10
+                    ? Mathf.CeilToInt(remaining).ToString()
+                    : remaining.ToString("0.0");
+            }
+
+            if (slot.ReadyPulseRemaining > 0)
+            {
+                slot.ReadyPulseRemaining = Mathf.Max(0, slot.ReadyPulseRemaining - Time.deltaTime);
+                float progress = 1f - slot.ReadyPulseRemaining / .2f;
+                float scale = 1f + .1f * Mathf.Sin(progress * Mathf.PI);
+                slot.Root.localScale = Vector3.one * scale;
+            }
+            else
+            {
+                slot.Root.localScale = Vector3.one;
+            }
+        }
     }
 
     RectTransform CreateStatusIcon(string name, string spritePath, Vector2 anchoredPosition, Vector2 size)
@@ -1675,17 +2354,19 @@ public class HUDController : MonoBehaviour
             ? (colorAssist ? AccessibleOrange : Amber) : friendlyColor;
 
         flightText.text =
-            $"目標速度　{Mathf.Clamp01(aircraft.TargetSpeed / Mathf.Max(aircraft.maxSpeed, 1f)) * 100:0}%\n" +
+            $"目標速度　{aircraft.TargetSpeed / Mathf.Max(aircraft.NominalEffectiveMaxSpeed, 1f) * 100:0}%\n" +
             $"速度　{aircraft.Speed * 3.6f:0} km/h\n" +
             $"高度　{player.transform.position.y:0} m";
         F14WingSweep wingSweep = player.GetComponent<F14WingSweep>();
         if (wingSweep)
-            flightText.text += $"\nF-14 機翼　{(wingSweep.IsSwept ? "後掠" : "展開")}（Tab）";
+            flightText.text += $"\nF-14 機翼　{(wingSweep.IsSwept ? "後掠" : "展開")}（{F14WingSweepKey}）";
+        ManeuverController maneuvers = player.GetComponent<ManeuverController>();
+        RefreshManeuverSkillBar(maneuvers);
 
         var countermeasure = player.GetComponent<CountermeasureController>();
         string weaponName = player.missileSelected ? player.Missile.Name : player.Gun.Name;
         weaponText.text =
-            $"目前武器　{weaponName}\n" +
+            $"目前武器　{weaponName}（Tab 切換）\n" +
             $"機砲彈藥　{player.Ammo}/{player.MaximumAmmo}\n" +
             $"AIM-9　{player.missiles}";
         if (player.Reload > 0)
@@ -1717,9 +2398,13 @@ public class HUDController : MonoBehaviour
 
         Vector2 enemyPoint = Vector2.zero;
         bool enemyVisible = !enemyHealth.Dead && ProjectWorld(enemy.transform.position, out enemyPoint);
-        enemyNameText.text = game.EnemyFighter
-            ? game.EnemyFighter.DisplayName
-            : "敵方戰機";
+        RoomController room = RoomController.I;
+        NetworkPlayerInfo opponent = game.IsNetworkBattle && room
+            ? room.IsHost ? room.GuestPlayer : room.HostPlayer
+            : null;
+        enemyNameText.text = opponent != null
+            ? $"{opponent.playerName} · {(game.EnemyFighter ? game.EnemyFighter.DisplayName : "戰機")}"
+            : game.EnemyFighter ? game.EnemyFighter.DisplayName : "敵方戰機";
         enemyNameText.color = threatColor;
         enemyLockText.color = friendlyColor;
         if (radarEnemyMarker)
@@ -1753,7 +2438,11 @@ public class HUDController : MonoBehaviour
         enemyInfoPanel.gameObject.SetActive(!enemyHealth.Dead);
 
         float distance = Vector3.Distance(player.transform.position, enemy.transform.position);
-        enemyDistanceText.text = $"距離　{distance:0} m";
+        enemyDistanceText.text = game.IsNetworkBattle && room
+            ? $"距離 {distance:0}m / RTT {room.PingMilliseconds:0}ms"
+            : $"距離　{distance:0} m";
+        enemyDistanceText.color = game.IsNetworkBattle && room
+            ? LatencyColor(room.PingMilliseconds) : TextColor;
         enemyLockText.text = $"鎖定進度　{player.Lock * 100:0}%";
         enemyLockFill.fillAmount = Mathf.Clamp01(player.Lock);
         if (radarEnemyMarker)

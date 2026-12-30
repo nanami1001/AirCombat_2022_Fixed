@@ -203,9 +203,11 @@ public class AudioManager : MonoBehaviour
         engine.pitch = Mathf.Lerp(.75f, 1.35f, craft.Speed / Mathf.Max(craft.maxSpeed, 1));
         if (afterburner)
         {
-            bool active = craft.throttle > .5f && PlayerPrefs.GetInt("AfterburnerFx", 1) != 0;
+            ManeuverController maneuvers = aircraft.GetComponent<ManeuverController>();
+            bool active = maneuvers && maneuvers.AfterburnerActive;
             afterburner.enabled = active;
             if (active && afterburner.clip && !afterburner.isPlaying) afterburner.Play();
+            else if (!active && afterburner.isPlaying) afterburner.Stop();
         }
         if (enemyAircraft && enemyEngine)
         {

@@ -2,6 +2,8 @@
  "fighters": [
   {
    "id": "F4",
+   "maneuvers": [],
+   "afterburner": true,
    "name": "F-4E Phantom II",
    "faction": "US",
    "country": "美國",
@@ -33,6 +35,8 @@
   },
   {
    "id": "F14",
+   "maneuvers": [],
+   "afterburner": true,
    "name": "F-14 Tomcat",
    "faction": "US",
    "country": "美國",
@@ -65,6 +69,8 @@
   },
   {
    "id": "F15",
+   "maneuvers": ["highg_roll"],
+   "afterburner": false,
    "name": "F-15 Eagle",
    "faction": "US",
    "country": "美國",
@@ -97,6 +103,8 @@
   },
   {
    "id": "F16",
+   "maneuvers": ["highg_roll"],
+   "afterburner": false,
    "name": "F-16 Fighting Falcon",
    "faction": "US",
    "country": "美國",
@@ -128,6 +136,8 @@
   },
   {
    "id": "FA18E",
+   "maneuvers": ["pendulum", "jturn", "highg_roll"],
+   "afterburner": false,
    "name": "F/A-18E Super Hornet",
    "faction": "US",
    "country": "美國",
@@ -159,6 +169,8 @@
   },
   {
    "id": "F22",
+   "maneuvers": ["cobra", "pendulum", "jturn", "kulbit", "highg_roll"],
+   "afterburner": false,
    "name": "F-22 Raptor",
    "faction": "US",
    "country": "美國",
@@ -190,6 +202,8 @@
   },
   {
    "id": "F35",
+   "maneuvers": ["pendulum", "jturn", "highg_roll"],
+   "afterburner": false,
    "name": "F-35 Lightning II",
    "faction": "US",
    "country": "美國",
@@ -221,6 +235,8 @@
   },
   {
    "id": "J10",
+   "maneuvers": ["highg_roll"],
+   "afterburner": false,
    "name": "J-10",
    "faction": "CN",
    "country": "中國",
@@ -252,6 +268,8 @@
   },
   {
    "id": "J20",
+   "maneuvers": ["cobra", "pendulum", "jturn", "highg_roll"],
+   "afterburner": false,
    "name": "J-20",
    "faction": "CN",
    "country": "中國",
@@ -283,6 +301,8 @@
   },
   {
    "id": "J11",
+   "maneuvers": ["cobra", "pendulum", "highg_roll"],
+   "afterburner": false,
    "name": "J-11",
    "faction": "CN",
    "country": "中國",
@@ -314,6 +334,8 @@
   },
   {
    "id": "J16",
+   "maneuvers": ["cobra", "pendulum", "highg_roll"],
+   "afterburner": false,
    "name": "J-16",
    "faction": "CN",
    "country": "中國",
@@ -345,6 +367,8 @@
   },
   {
    "id": "J35",
+   "maneuvers": ["pendulum", "highg_roll"],
+   "afterburner": false,
    "name": "J-35",
    "faction": "CN",
    "country": "中國",
@@ -376,6 +400,8 @@
   },
   {
    "id": "SU27",
+   "maneuvers": ["cobra", "pendulum", "highg_roll"],
+   "afterburner": false,
    "name": "Su-27 Flanker",
    "faction": "RU",
    "country": "俄羅斯",
@@ -407,6 +433,8 @@
   },
   {
    "id": "MIG29",
+   "maneuvers": ["cobra", "pendulum", "highg_roll"],
+   "afterburner": false,
    "name": "MiG-29",
    "faction": "RU",
    "country": "俄羅斯",
@@ -438,6 +466,8 @@
   },
   {
    "id": "MIG31",
+   "maneuvers": [],
+   "afterburner": true,
    "name": "MiG-31",
    "faction": "RU",
    "country": "俄羅斯",
@@ -470,6 +500,8 @@
   },
   {
    "id": "SU57",
+   "maneuvers": ["cobra", "pendulum", "jturn", "kulbit", "highg_roll"],
+   "afterburner": false,
    "name": "Su-57",
    "faction": "RU",
    "country": "俄羅斯",
@@ -501,6 +533,8 @@
   },
   {
    "id": "SU34",
+   "maneuvers": ["highg_roll"],
+   "afterburner": false,
    "name": "Su-34",
    "faction": "RU",
    "country": "俄羅斯",
@@ -533,6 +567,8 @@
   },
   {
    "id": "TYPHOON",
+   "maneuvers": ["highg_roll"],
+   "afterburner": false,
    "name": "Eurofighter Typhoon",
    "faction": "EU",
    "country": "歐洲（多國）",
@@ -565,6 +601,8 @@
   },
   {
    "id": "RAFALE",
+   "maneuvers": ["highg_roll"],
+   "afterburner": false,
    "name": "Dassault Rafale",
    "faction": "EU",
    "country": "法國",
@@ -597,6 +635,8 @@
   },
   {
    "id": "GRIPEN",
+   "maneuvers": ["highg_roll"],
+   "afterburner": false,
    "name": "JAS 39 Gripen",
    "faction": "EU",
    "country": "瑞典",
@@ -629,6 +669,8 @@
   },
   {
    "id": "M2000",
+   "maneuvers": [],
+   "afterburner": true,
    "name": "Mirage 2000",
    "faction": "EU",
    "country": "法國",

@@ -18,6 +18,8 @@ public sealed class FighterData : ScriptableObject
     public int LockDistanceKm;
     public int LockTargets;
     public string[] Missiles;
+    public string[] Maneuvers = new string[0];
+    public bool Afterburner;
     public string GunName;
     public Vector3 ModelForward = Vector3.forward;
     public Vector3 ModelUp = Vector3.up;

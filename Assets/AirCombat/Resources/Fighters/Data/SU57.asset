@@ -29,6 +29,13 @@ MonoBehaviour:
   Missiles:
   - R-74M
   - R-77M
+  Maneuvers:
+  - cobra
+  - pendulum
+  - jturn
+  - kulbit
+  - highg_roll
+  Afterburner: 0
   GunName: GSh-30-1 30mm
   ModelForward: {x: 0, y: 0, z: 1}
   ModelUp: {x: 0, y: 1, z: 0}

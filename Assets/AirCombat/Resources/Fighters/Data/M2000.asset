@@ -30,6 +30,8 @@ MonoBehaviour:
   - Magic 2
   - Super 530D
   - MICA
+  Maneuvers: []
+  Afterburner: 1
   GunName: DEFA 554 30mm
   ModelForward: {x: 0, y: 0, z: 1}
   ModelUp: {x: 0, y: 1, z: 0}

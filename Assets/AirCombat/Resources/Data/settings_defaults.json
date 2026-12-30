@@ -13,5 +13,6 @@
   "colorAssist": false,
   "afterburnerFx": true,
   "vaporFx": true,
-  "dynamicLights": true
+  "dynamicLights": true,
+  "f14WingSweepKey": "B"
 }

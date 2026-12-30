@@ -12,7 +12,8 @@ namespace FighterSelect
     {
         public string id, name, faction, country, generation, role, gun, model;
         public int speed, agility, durability, radar, lockKm, lockTargets, payloadKg;
-        public string[] missiles;
+        public string[] missiles, maneuvers;
+        public bool afterburner;
         public float[] nose, up;
     }
     [Serializable] public class FighterList { public FighterData[] fighters; }
@@ -44,6 +45,8 @@ namespace FighterSelect
         RectTransform grid;
         UI.ScrollRect scroll;
         UI.Text previewName, previewInfo, sweepLabel;
+        UI.Text maneuverLabel, maneuverTooltip;
+        UI.Image maneuverTooltipPanel;
         UI.Button sweepButton;
         GameObject menuCanvas;
         Coroutine thumbnailRenderer;
@@ -288,7 +291,7 @@ namespace FighterSelect
             grid.anchorMin = new Vector2(0, 1); grid.anchorMax = new Vector2(1, 1); grid.pivot = new Vector2(0.5f, 1);
             grid.offsetMin = grid.offsetMax = Vector2.zero;
             var layout = grid.gameObject.AddComponent<UI.GridLayoutGroup>();
-            layout.cellSize = new Vector2(430, 620);
+            layout.cellSize = new Vector2(430, 690);
             layout.spacing = new Vector2(16, 16);
             layout.constraint = UI.GridLayoutGroup.Constraint.FixedColumnCount;
             layout.constraintCount = 3;
@@ -307,13 +310,24 @@ namespace FighterSelect
             previewName = Label(side.transform, "", 34, TextMain, TextAnchor.UpperLeft);
             Place(previewName.rectTransform, 20, 355, 474, 90);
             previewInfo = Label(side.transform, "", 24, TextDim, TextAnchor.UpperLeft);
-            Place(previewInfo.rectTransform, 20, 450, 474, 300);
+            Place(previewInfo.rectTransform, 20, 450, 474, 220);
+            maneuverLabel = Label(side.transform, "", 20, TextMain, TextAnchor.UpperLeft);
+            maneuverLabel.raycastTarget = true;
+            Place(maneuverLabel.rectTransform, 20, 675, 474, 70);
+            maneuverTooltipPanel = Box("Maneuver Tooltip Panel", side.transform, PanelOn);
+            maneuverTooltip = Label(maneuverTooltipPanel.transform, "", 18, TextMain, TextAnchor.UpperLeft);
+            Place(maneuverTooltip.rectTransform, 8, 8, 458, 144);
+            Place(maneuverTooltipPanel.rectTransform, 1380, 130, 474, 160);
+            maneuverTooltipPanel.gameObject.SetActive(false);
+            AddManeuverTooltipEvents();
             sweepButton = MakeButton(side.transform, "機翼：後掠（按下展開）", 24, ToggleSweep);
             Place(sweepButton.GetComponent<RectTransform>(), 20, 770, 474, 60);
             sweepLabel = sweepButton.GetComponentInChildren<UI.Text>();
             var loadout = MakeButton(side.transform, "掛載設定", 26, OpenLoadout);
             Place(loadout.GetComponent<RectTransform>(), 20, 850, 220, 90);
-            var confirm = MakeButton(side.transform, "出擊", 34, Confirm);
+            string confirmLabel = GameManager.I && GameManager.I.NetworkRoomSelection
+                ? "確認選機" : "出擊";
+            var confirm = MakeButton(side.transform, confirmLabel, 34, Confirm);
             confirm.GetComponent<UI.Image>().color = Accent;
             Place(confirm.GetComponent<RectTransform>(), 260, 850, 234, 90);
         }
@@ -370,6 +384,10 @@ namespace FighterSelect
                           "最大掛載：" + f.payloadKg.ToString("N0") + " kg\n" +
                           "導彈：" + string.Join("、", f.missiles) + "\n機砲：" + f.gun;
             Place(Label(t, info, 20, TextMain, TextAnchor.UpperLeft).rectTransform, 16, 468, 404, 144);
+            UI.Text maneuver = Label(t, "特殊機動：" +
+                ManeuverCatalog.DisplayText(f.maneuvers, f.afterburner), 18,
+                f.afterburner ? new Color(1f, .62f, .15f) : TextMain, TextAnchor.UpperLeft);
+            Place(maneuver.rectTransform, 16, 615, 404, 58);
         }
 
         void Stat(Transform parent, string title, int value, float y)
@@ -388,6 +406,11 @@ namespace FighterSelect
             previewName.text = f.name;
             previewInfo.text = f.country + "\n" + f.generation + "\n" + f.role + "\n\n" +
                                "導彈：" + string.Join("、", f.missiles) + "\n機砲：" + f.gun;
+            maneuverLabel.text = "特殊機動：" +
+                ManeuverCatalog.DisplayText(f.maneuvers, f.afterburner);
+            maneuverLabel.color = f.afterburner ? new Color(1f, .62f, .15f) : TextMain;
+            maneuverTooltip.text = ManeuverCatalog.TooltipText(f.maneuvers, f.afterburner);
+            maneuverTooltipPanel.gameObject.SetActive(false);
 
             if (previewPivot != null) { previewPivot.gameObject.SetActive(false); Destroy(previewPivot.gameObject); }
             previewPivot = Spawn(f, previewStage, 130f);
@@ -406,6 +429,23 @@ namespace FighterSelect
             sweepLabel.text = swept ? "機翼：後掠（按下展開）" : "機翼：展開（按下後掠）";
         }
 
+        void AddManeuverTooltipEvents()
+        {
+            var trigger = maneuverLabel.gameObject.AddComponent<EventTrigger>();
+            var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            enter.callback.AddListener(data =>
+            {
+                var pointer = data as PointerEventData;
+                if (pointer != null)
+                    maneuverTooltipPanel.transform.position = pointer.position + new Vector2(12, -12);
+                maneuverTooltipPanel.gameObject.SetActive(true);
+            });
+            trigger.triggers.Add(enter);
+            var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+            exit.callback.AddListener(data => maneuverTooltipPanel.gameObject.SetActive(false));
+            trigger.triggers.Add(exit);
+        }
+
         void Confirm()
         {
             if (selected == null) return;
@@ -413,7 +453,17 @@ namespace FighterSelect
             SelectedPrefab = Prefab(selected);
             if (onConfirm != null) onConfirm.Invoke(selected.id);
             if (GameManager.I && GameManager.I.Current == GameManager.State.AircraftSelect)
-                GameManager.I.StartNewGame(selected.id);
+            {
+                if (GameManager.I.NetworkRoomSelection)
+                {
+                    GameManager.I.SelectAircraftById(selected.id);
+                    if (RoomController.I) RoomController.I.ReturnFromFighterSelection();
+                }
+                else
+                {
+                    GameManager.I.StartNewGame(selected.id);
+                }
+            }
             else if (!GameManager.I && (onConfirm == null || onConfirm.GetPersistentEventCount() == 0))
                 Debug.LogWarning("此測試選機畫面未連接主遊戲；請從 AirCombat 場景進入出擊流程。", this);
         }

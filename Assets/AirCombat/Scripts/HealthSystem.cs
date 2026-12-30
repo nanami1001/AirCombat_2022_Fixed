@@ -19,8 +19,17 @@ public class HealthSystem : MonoBehaviour
 
     public void Init(float max) { Max = HP = max; }
 
+    public void ApplyNetworkState(float hp, float max, bool leaking)
+    {
+        Max = Mathf.Max(1f, max);
+        HP = Mathf.Clamp(hp, 0, Max);
+        leakUntil = leaking ? Time.time + LeakDuration : 0;
+    }
+
     void Update()
     {
+        if (GameManager.I && GameManager.I.IsNetworkBattle &&
+            (!NetworkSession.I || !NetworkSession.I.IsHost)) return;
         if (!LeakActive || !GameManager.I || !GameManager.I.CanFight) return;
         if (Time.time >= nextLeakSmokeTime)
         {
@@ -39,6 +48,8 @@ public class HealthSystem : MonoBehaviour
 
     public void Damage(float amount)
     {
+        if (GameManager.I && GameManager.I.IsNetworkBattle &&
+            (!NetworkSession.I || !NetworkSession.I.IsHost)) return;
         if (Dead || !GameManager.I.CanFight) return;
         HP = Mathf.Max(0, HP - amount);
         LastDamaged = Time.time;
