@@ -142,7 +142,9 @@ public class CameraController : MonoBehaviour
             bool aircraftVerticalInverted =
                 targetAircraft != null && targetAircraft.InvertCameraVertical;
             bool verticalInverted = invertY ^ aircraftVerticalInverted;
-            float verticalDirection = verticalInverted ? -1f : 1f;
+            // Quaternion.Euler 的正 X 旋轉會讓視線向下，因此要反轉滑鼠 Y
+            // 才能讓滑鼠上移對應「抬頭」，並保留反轉垂直軸設定的語意。
+            float verticalDirection = verticalInverted ? 1f : -1f;
             look.y = Mathf.Clamp(look.y + d.y * sensitivity * verticalDirection,
                 -verticalLimit, verticalLimit);
             if (idle > 1) look = Vector2.Lerp(look, Vector2.zero, 4 * Time.deltaTime);
@@ -230,9 +232,7 @@ public class CameraController : MonoBehaviour
             bool yamato = targetAircraft && targetAircraft.IsYamato;
             bool verticalInverted = invertY ^
                 (yamato && targetAircraft.InvertCameraVertical);
-            float verticalDirection = yamato
-                ? (verticalInverted ? -1f : 1f)
-                : (invertY ? -1f : 1f);
+            float verticalDirection = verticalInverted ? 1f : -1f;
             headLookTarget.y = Mathf.Clamp(headLookTarget.y + delta.y * verticalDirection, -80f, 80f);
         }
         headLook = Vector2.Lerp(headLook, headLookTarget,
@@ -408,7 +408,9 @@ public class CameraController : MonoBehaviour
     {
         Color black = new Color(.012f, .016f, .02f, 1f);
         Color green = new Color(.02f, .62f, .16f, 1f);
-        Color canopyGlass = new Color(.012f, .018f, .022f, .16f);
+        Color canopyGlass = new Color(.03f, .06f, .08f, .10f);
+        Shader transparentShader = Resources.Load<Shader>("Shaders/CockpitGlass");
+        if (!transparentShader) transparentShader = Shader.Find("Standard");
         foreach (Renderer renderer in cockpit.GetComponentsInChildren<Renderer>(true))
         {
             Material[] materials = renderer.materials;
@@ -416,13 +418,23 @@ public class CameraController : MonoBehaviour
             {
                 Material material = materials[i];
                 string id = (renderer.name + " " + material.name).ToLowerInvariant();
-                bool glass = id.Contains("glass") || id.Contains("canopy") || id.Contains("window");
+                // 氣泡式座艙蓋只有玻璃材質透明；座艙框架、邊條與其他
+                // canopy 結構維持黑／綠實色，不因父節點名稱而整批透明。
+                bool glass = id.Contains("glass") || id.Contains("window") ||
+                    id.Contains("windshield") || id.Contains("visor") ||
+                    id.Contains("transparent");
                 bool greenPanel = !glass && (id.Contains("screen") || id.Contains("display") ||
                     id.Contains("hud") || id.Contains("emissive"));
                 material.color = glass ? canopyGlass : greenPanel ? green : black;
                 if (glass)
                 {
+                    // Imported FBX materials may use an opaque/custom shader where
+                    // _Mode alone has no effect. Use Standard explicitly so the
+                    // canopy is actually alpha blended in the first-person view.
+                    if (transparentShader) material.shader = transparentShader;
                     SetTransparentGlass(material, canopyGlass.a);
+                    if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0f);
+                    if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", .85f);
                     material.DisableKeyword("_EMISSION");
                     continue;
                 }
@@ -438,12 +450,14 @@ public class CameraController : MonoBehaviour
 
     static void RemoveObstructiveCanopyGeometry(GameObject cockpit)
     {
+        // 艙蓋保留在第一人稱畫面中，改由 ApplyCockpitColors 套用透明玻璃材質。
+        // 舊版直接停用 canopy_bow_*，會造成艙蓋模型缺失或只剩錯誤的色塊。
         foreach (Transform child in cockpit.GetComponentsInChildren<Transform>(true))
         {
             if (!child.name.StartsWith("canopy_bow_", System.StringComparison.OrdinalIgnoreCase))
                 continue;
             foreach (Renderer renderer in child.GetComponentsInChildren<Renderer>(true))
-                renderer.enabled = false;
+                renderer.enabled = true;
         }
     }
 
@@ -502,7 +516,9 @@ public class CameraController : MonoBehaviour
         MeshFilter filter = canopy.AddComponent<MeshFilter>();
         filter.sharedMesh = mesh;
         MeshRenderer renderer = canopy.AddComponent<MeshRenderer>();
-        Material glass = new Material(Shader.Find("Standard"));
+        Shader glassShader = Resources.Load<Shader>("Shaders/CockpitGlass");
+        if (!glassShader) glassShader = Shader.Find("Standard");
+        Material glass = new Material(glassShader);
         glass.name = "F16 Bubble Canopy Glass";
         glass.color = new Color(.008f, .012f, .018f, .12f);
         SetTransparentGlass(glass, .12f);
@@ -522,6 +538,7 @@ public class CameraController : MonoBehaviour
         if (material.HasProperty("_DstBlend"))
             material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
         if (material.HasProperty("_ZWrite")) material.SetInt("_ZWrite", 0);
+        if (material.HasProperty("_Cull")) material.SetInt("_Cull", 0);
         material.EnableKeyword("_ALPHABLEND_ON");
         material.DisableKeyword("_ALPHATEST_ON");
         material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
@@ -530,6 +547,8 @@ public class CameraController : MonoBehaviour
         Color color = material.color;
         color.a = alpha;
         material.color = color;
+        if (material.HasProperty("_BaseColor"))
+            material.SetColor("_BaseColor", color);
     }
 
     void ApplyCockpitTuning()
